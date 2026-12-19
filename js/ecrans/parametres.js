@@ -14,7 +14,7 @@ document.addEventListener('alpine:init', function () {
         var s = app.parametres || {};
         this.p = {
           seuil_retard_minutes: s.seuil_retard_minutes, arrondi: s.arrondi || 'heure_superieure',
-          seuil_alerte_heures: s.seuil_alerte_heures, action_seuil: s.action_seuil || 'convocation',
+          seuil_alerte_heures: s.seuil_alerte_heures, seuil_surveillance_heures: s.seuil_surveillance_heures, action_seuil: s.action_seuil || 'convocation',
           delai_rappel_minutes: s.delai_rappel_minutes, delai_verrouillage_heures: s.delai_verrouillage_heures,
           motif_obligatoire_correction: s.motif_obligatoire_correction !== false
         };

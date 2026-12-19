@@ -162,7 +162,7 @@
             <select id="periode-liste" x-model="periode" @change="charger()"><option value="rentree">Depuis la rentrée</option><option value="mois">Ce mois-ci</option></select>
             <label for="cherche-liste" class="cache-visuel">Rechercher</label>
             <input id="cherche-liste" type="search" placeholder="Rechercher un apprenant" x-model="recherche">
-            <span class="note-droite" x-show="donnees" x-text="'Trié par heures d’absence · seuil ' + seuil + ' h'"></span>
+            <span class="note-droite" x-show="donnees" x-text="donnees ? 'Trié par heures d’absence · à surveiller dès ' + donnees.seuil_surveillance + ' h · seuil ' + seuil + ' h' : ''"></span>
           </div>
           <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
           <div class="barre-selection" x-show="selection.length && droits.supprimer_en_masse">
@@ -190,6 +190,7 @@
                     <td class="droite" x-text="a.departs"></td>
                     <td>
                       <template x-if="a.statut === 'seuil_depasse'"><span class="pastille statut-absent">Seuil dépassé</span></template>
+                      <template x-if="a.statut === 'a_surveiller'"><span class="pastille statut-retard">À surveiller</span></template>
                       <template x-if="!a.en_cours"><span class="pastille pastille-archivee" x-text="sortie(a)"></span></template>
                     </td>
                     <td class="droite"><template x-if="droits.gerer && a.en_cours"><a :href="'#/apprenants/modifier?id=' + a.id" style="font-weight: 600">Modifier</a></template></td>
@@ -344,7 +345,7 @@
               </fieldset>
               <fieldset>
                 <legend>Contact</legend>
-                <div class="champ"><label for="ap-tel">Téléphone *</label><input id="ap-tel" type="tel" inputmode="tel" placeholder="77 000 00 00" x-model="form.telephone" required></div>
+                <div class="champ"><label for="ap-tel">Téléphone</label><input id="ap-tel" type="tel" inputmode="tel" placeholder="Facultatif" x-model="form.telephone"></div>
                 <div class="champ"><label for="ap-email">E-mail</label><input id="ap-email" type="email" placeholder="Facultatif" x-model="form.email"></div>
                 <div class="champ pleine"><label for="ap-adresse">Adresse</label><input id="ap-adresse" type="text" placeholder="Facultatif" x-model="form.adresse"></div>
               </fieldset>
@@ -460,9 +461,9 @@
               </template>
               <div class="bloc-champs">
                 <span class="t">Champs obligatoires</span>
-                <span>Prénom, nom, date de naissance, lieu de naissance, téléphone</span>
+                <span>Prénom, nom, date de naissance, lieu de naissance</span>
                 <span class="t">Facultatifs</span>
-                <span>E-mail, adresse, prénom et nom du tuteur, téléphone du tuteur, matricule</span>
+                <span>Téléphone, e-mail, adresse, prénom et nom du tuteur, téléphone du tuteur, matricule</span>
                 <span class="t">Ignorés</span>
                 <span>N°, filière, N° WhatsApp, AMIE-FPT</span>
               </div>
@@ -1021,6 +1022,11 @@
                   <label for="seuil-alerte">Seuil d’alerte</label>
                   <div class="champ-ligne"><input id="seuil-alerte" type="number" min="1" step="1" x-model.number="p.seuil_alerte_heures"><span>heures d’absence</span></div>
                   <span class="aide">Calculé sur le total des heures, justifiées comprises.</span>
+                </div>
+                <div class="champ">
+                  <label for="seuil-surveillance">Statut « À surveiller »</label>
+                  <div class="champ-ligne"><input id="seuil-surveillance" type="number" min="1" step="1" x-model.number="p.seuil_surveillance_heures"><span>heures d’absence</span></div>
+                  <span class="aide">En dessous du seuil d’alerte. Affiché dans la liste des apprenants.</span>
                 </div>
                 <div class="champ">
                   <label for="action">Action prévue</label>

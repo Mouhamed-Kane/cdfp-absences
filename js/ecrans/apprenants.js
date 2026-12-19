@@ -108,7 +108,7 @@
           return d.classe.nom + ' · ' + F.pluriel(d.effectif, 'apprenant') + ' · ' + F.heures(d.total_heures) + ' d’absence ' + (this.periode === 'mois' ? 'ce mois-ci' : 'depuis la rentrée');
         },
         largeur: function (a) { return Math.min(100, Math.round((a.heures / (this.seuil || 1)) * 100)) + '%'; },
-        couleur: function (a) { return a.statut === 'seuil_depasse' ? 'var(--danger-vif)' : 'var(--bleu)'; },
+        couleur: function (a) { return a.statut === 'seuil_depasse' ? 'var(--danger-vif)' : (a.statut === 'a_surveiller' ? 'var(--attention-vif)' : 'var(--bleu)'); },
         nom: nomComplet,
         sortie: function (a) { return a.sortie + ' · ' + F.dateSaisie(a.date_sortie); },
 

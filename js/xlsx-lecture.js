@@ -134,6 +134,7 @@
     NWHATSAPP: null, WHATSAPP: null, NUMEROWHATSAPP: null, // ignoré (choix de Mohamed, 19 déc.)
     AMIEFPT: null // non gardé (choix de Mohamed, 19 déc.)
   };
+  // Colonnes qui doivent exister dans l'onglet (le téléphone de l'apprenant est facultatif, mais sa colonne est attendue).
   var OBLIGATOIRES = ['prenom', 'nom', 'date_naissance', 'lieu_naissance', 'telephone'];
   var LIBELLES = { prenom: 'PRÉNOMS', nom: 'NOM', date_naissance: 'DATE DE NAISSANCE', lieu_naissance: 'LIEU DE NAISSANCE', telephone: 'TÉLÉPHONE' };
 
