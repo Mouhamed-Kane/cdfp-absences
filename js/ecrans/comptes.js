@@ -31,7 +31,8 @@ document.addEventListener('alpine:init', function () {
       },
 
       get modules() { var r = Alpine.store('app').referentiels; return r ? r.modules : []; },
-      nomModule: function (id) { var m = this.modules.filter(function (x) { return x.id === id; })[0]; return m ? m.nom : ''; },
+      nomModule: function (id) { var m = this.modules.filter(function (x) { return x.id === id; })[0]; return m ? this.libelleModule(m) : ''; },
+      libelleModule: function (m) { return (m.code ? m.code + ' · ' : '') + m.nom + (m.filiere ? ' (' + m.filiere + ')' : ''); },
       modulesDe: function (c) { return (c.modules || []).map(this.nomModule, this).filter(Boolean).join(', '); },
 
       compte: function (role) { return this.comptes.filter(function (c) { return role === 'tous' || c.role === role; }).length; },

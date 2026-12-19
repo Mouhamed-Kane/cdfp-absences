@@ -5,7 +5,7 @@
 document.addEventListener('alpine:init', function () {
   Alpine.data('ecranReferentiels', function () {
     return {
-      anneeVue: '', dialogue: null, erreur: '', envoi: false,
+      anneeVue: '', dialogue: null, erreur: '', envoi: false, filiereModules: '',
 
       init: function () {
         var app = Alpine.store('app');
@@ -39,6 +39,18 @@ document.addEventListener('alpine:init', function () {
       pluriel: function (n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); },
       filiere: function (id) { return this.r.filieres.filter(function (f) { return f.id === id; })[0]; },
 
+      // ----- Modules : un module = un code du référentiel, rattaché à sa filière (diplôme et métier) -----
+      get filieresModules() {
+        var vues = {};
+        this.r.modules.forEach(function (m) { var f = m.filiere || ''; vues[f] = (vues[f] || 0) + 1; });
+        return Object.keys(vues).sort(function (a, b) { return a.localeCompare(b, 'fr'); }).map(function (f) { return { nom: f, nombre: vues[f] }; });
+      },
+      get modulesAffiches() {
+        var f = this.filiereModules;
+        if (!f) return this.r.modules;
+        return this.r.modules.filter(function (m) { return (m.filiere || '') === (f === '(sans filière)' ? '' : f); });
+      },
+
       // ----- Fenêtres d'ajout et de modification -----
       ouvrir: function (type, objet) {
         this.erreur = '';
@@ -47,7 +59,7 @@ document.addEventListener('alpine:init', function () {
         if (type === 'annee') vals = { id: o.id || '', libelle: o.libelle || '', date_debut: o.date_debut || '', date_fin: o.date_fin || '' };
         if (type === 'filiere') vals = { id: o.id || '', nom: o.nom || '', code: o.code || '' };
         if (type === 'classe') vals = { id: o.id || '', filiere_id: o.filiere_id || (this.r.filieres[0] ? this.r.filieres[0].id : ''), annee_id: o.annee_id || this.anneeVue, niveau: o.niveau || '', nom: o.nom || '' };
-        if (type === 'module') vals = { id: o.id || '', nom: o.nom || '', code: o.code || '' };
+        if (type === 'module') vals = { id: o.id || '', nom: o.nom || '', code: o.code || '', filiere: objet ? (o.filiere || '') : this.filiereModules };
         if (type === 'salle') vals = { id: o.id || '', nom: o.nom || '' };
         this.dialogue = { type: type, vals: vals };
       },
