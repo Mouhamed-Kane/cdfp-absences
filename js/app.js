@@ -1,0 +1,247 @@
+/*
+ * app.js — état de l'application (Alpine.store('app')), navigation par #route, menus par rôle, utilitaires.
+ */
+(function () {
+  'use strict';
+
+  var LIBELLES_ROLES = { super_admin: 'Super-admin', chef_travaux: 'Chef de travaux', surveillant: 'Surveillant', formateur: 'Formateur' };
+
+  /** Écrans par route : rôles autorisés, sprint de livraison si l'écran n'est pas encore construit. */
+  var ROUTES = {
+    'comptes': { roles: ['super_admin', 'chef_travaux'], titre: 'Comptes et rôles' },
+    'referentiels': { roles: ['super_admin', 'chef_travaux'], titre: 'Filières et classes' },
+    'referentiels/annees': { roles: ['super_admin', 'chef_travaux'], titre: 'Années scolaires' },
+    'referentiels/modules': { roles: ['super_admin', 'chef_travaux'], titre: 'Modules' },
+    'referentiels/salles': { roles: ['super_admin', 'chef_travaux'], titre: 'Salles' },
+    'parametres': { roles: ['super_admin'], titre: 'Paramètres' },
+    'profil': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Mon profil' },
+    'profil/modifier': { roles: ['formateur'], titre: 'Mes informations' },
+    'mot-de-passe': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Changer mon mot de passe' },
+    'tableau-de-bord': { roles: ['super_admin', 'surveillant'], titre: 'Tableau de bord', sprint: 5 },
+    'apprenants': { roles: ['super_admin', 'surveillant'], titre: 'Apprenants', sprint: 2 },
+    'import-excel': { roles: ['super_admin', 'surveillant'], titre: 'Import Excel', sprint: 2 },
+    'emploi-du-temps': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps', sprint: 3 },
+    'formateurs': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps par formateur', sprint: 3 },
+    'justificatifs': { roles: ['super_admin', 'surveillant'], titre: 'Justificatifs', sprint: 5 },
+    'exports': { roles: ['super_admin', 'surveillant'], titre: 'Exports', sprint: 5 },
+    'suivi-appels': { roles: ['super_admin', 'chef_travaux'], titre: 'Suivi des appels', sprint: 5 },
+    'journal': { roles: ['super_admin'], titre: 'Journal des modifications', sprint: 5 },
+    'mes-cours': { roles: ['formateur'], titre: 'Mes cours', sprint: 4 },
+    'mes-apprenants': { roles: ['formateur'], titre: 'Mes apprenants', sprint: 4 }
+  };
+
+  /** Menus latéraux, repris des maquettes (validé le 19 déc. : « Années, filières et classes » puis « Modules et salles »). */
+  var MENUS = {
+    // Maquettes + entrées ajoutées à la demande de Mohamed le 19 déc. (le super-admin peut tout faire)
+    super_admin: [
+      ['tableau-de-bord', 'Tableau de bord'], ['apprenants', 'Apprenants'], ['emploi-du-temps', 'Emploi du temps'],
+      ['import-excel', 'Import Excel'], ['justificatifs', 'Justificatifs'], ['exports', 'Exports'], ['suivi-appels', 'Suivi des appels'],
+      ['comptes', 'Comptes et rôles'], ['referentiels', 'Années, filières et classes'],
+      ['referentiels/modules', 'Modules et salles'], ['parametres', 'Paramètres'], ['journal', 'Journal des modifications']
+    ],
+    chef_travaux: [
+      ['emploi-du-temps', 'Emploi du temps'], ['referentiels', 'Classes et modules'], ['formateurs', 'Formateurs'],
+      ['suivi-appels', 'Suivi des appels'], ['comptes', 'Comptes et rôles']
+    ],
+    surveillant: [
+      ['tableau-de-bord', 'Tableau de bord'], ['apprenants', 'Apprenants'], ['emploi-du-temps', 'Emploi du temps'],
+      ['import-excel', 'Import Excel'], ['justificatifs', 'Justificatifs'], ['exports', 'Exports']
+    ],
+    formateur: [['mes-cours', 'Mes cours'], ['mes-apprenants', 'Mes apprenants'], ['profil', 'Profil']]
+  };
+
+  /** Écran d'arrivée après connexion (sprint 1 : premier écran construit pour le rôle). */
+  var ACCUEIL = { super_admin: 'comptes', chef_travaux: 'comptes', surveillant: 'tableau-de-bord', formateur: 'mes-cours' };
+
+  // ---------- Utilitaires de format ----------
+  var MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+  function partiesDate(iso) {
+    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+    if (!m) return null;
+    return { a: +m[1], m: +m[2], j: +m[3], h: m[4], mi: m[5] };
+  }
+
+  var F = {
+    roles: LIBELLES_ROLES,
+    role: function (r) { return LIBELLES_ROLES[r] || r; },
+    /** "770000020" -> "77 000 00 20" */
+    telephone: function (t) {
+      var s = String(t || '');
+      return /^\d{9}$/.test(s) ? s.substr(0, 2) + ' ' + s.substr(2, 3) + ' ' + s.substr(5, 2) + ' ' + s.substr(7, 2) : s;
+    },
+    identifiant: function (u) { return u ? (u.telephone ? F.telephone(u.telephone) : (u.email || '')) : ''; },
+    nomComplet: function (u) { return u ? [u.prenom, u.nom].filter(Boolean).join(' ') : ''; },
+    initiales: function (u) {
+      if (!u) return '';
+      if (u.role === 'super_admin' && !u.prenom) return 'SA';
+      var mots = [u.prenom, u.nom].filter(Boolean).join(' ').split(/\s+/).filter(Boolean);
+      return ((mots[0] || '').charAt(0) + (mots.length > 1 ? mots[mots.length - 1].charAt(0) : (mots[0] || '').charAt(1))).toUpperCase();
+    },
+    /** Dernière connexion : "Aujourd’hui, 07h50", "Hier, 16h40", "20 nov" */
+    derniereConnexion: function (iso) {
+      var p = partiesDate(iso);
+      if (!p) return '';
+      var d = new Date(Date.UTC(p.a, p.m - 1, p.j));
+      var auj = new Date(); var aujUTC = Date.UTC(auj.getUTCFullYear(), auj.getUTCMonth(), auj.getUTCDate());
+      var ecart = Math.round((aujUTC - d.getTime()) / 86400000);
+      var heure = p.h ? p.h + 'h' + p.mi : '';
+      if (ecart === 0) return 'Aujourd’hui' + (heure ? ', ' + heure : '');
+      if (ecart === 1) return 'Hier' + (heure ? ', ' + heure : '');
+      return p.j + ' ' + MOIS_COURTS[p.m - 1].replace('.', '') + (p.a !== auj.getUTCFullYear() ? ' ' + p.a : '');
+    },
+    /** "2027-04-04" -> "4 avril" ; avec l'année si demandée */
+    date: function (iso, avecAnnee) {
+      var p = partiesDate(iso);
+      if (!p) return '';
+      return p.j + ' ' + MOIS[p.m - 1] + (avecAnnee ? ' ' + p.a : '');
+    },
+    /** Période de fermeture : "4 avril" ou "24 déc. → 2 janv." */
+    periode: function (du, au) {
+      if (!au || du === au) return F.date(du);
+      var a = partiesDate(du), b = partiesDate(au);
+      if (!a || !b) return '';
+      return a.j + ' ' + MOIS_COURTS[a.m - 1] + ' → ' + b.j + ' ' + MOIS_COURTS[b.m - 1];
+    }
+  };
+  window.F = F;
+
+  function lireRoute() {
+    var h = (location.hash || '').replace(/^#\/?/, '');
+    return h.split('?')[0];
+  }
+
+  document.addEventListener('alpine:init', function () {
+    Alpine.store('app', {
+      pret: false,
+      utilisateur: null,
+      parametres: null,
+      referentiels: null,
+      modulesEnseignes: [],
+      route: lireRoute(),
+      enLigne: navigator.onLine !== false,
+      menuOuvert: false,
+      toasts: [],
+      demo: !!window.CDFP_DEMO,
+
+      get role() { return this.utilisateur ? this.utilisateur.role : ''; },
+      get menu() { return this.utilisateur ? (MENUS[this.utilisateur.role] || []) : []; },
+      get definition() { return ROUTES[this.route] || null; },
+      get estFormateur() { return this.role === 'formateur'; },
+
+      /** Route du menu à surligner (ex. referentiels/annees -> referentiels) */
+      estActif: function (cible) {
+        if (this.route === cible) return true;
+        if (cible === 'referentiels' && (this.route === 'referentiels/annees')) return true;
+        if (cible === 'referentiels/modules' && this.route === 'referentiels/salles') return true;
+        if (this.role === 'chef_travaux' && cible === 'referentiels' && this.route.indexOf('referentiels') === 0) return true;
+        if (cible === 'profil' && this.route === 'profil/modifier') return true;
+        return false;
+      },
+
+      aller: function (route) {
+        this.menuOuvert = false;
+        if (lireRoute() === route) this.appliquerRoute();
+        else location.hash = '#/' + route;
+      },
+
+      appliquerRoute: function () {
+        var r = lireRoute();
+        if (!this.utilisateur) { this.route = 'connexion'; if (r !== 'connexion') history.replaceState(null, '', '#/connexion'); return; }
+        if (this.utilisateur.doit_changer_mot_de_passe) { this.route = 'mot-de-passe'; if (r !== 'mot-de-passe') history.replaceState(null, '', '#/mot-de-passe'); return; }
+        var def = ROUTES[r];
+        if (!def || def.roles.indexOf(this.role) === -1) {
+          r = ACCUEIL[this.role];
+          history.replaceState(null, '', '#/' + r);
+        }
+        this.route = r;
+        window.scrollTo(0, 0);
+      },
+
+      notifier: function (texte, type) {
+        var t = { id: Date.now() + Math.random(), texte: texte, type: type || 'info' };
+        this.toasts.push(t);
+        var self = this;
+        setTimeout(function () { self.toasts = self.toasts.filter(function (x) { return x.id !== t.id; }); }, type === 'erreur' ? 6000 : 3500);
+      },
+
+      /** Enregistre la session et les données reçues (pour ouvrir l'appli hors ligne). */
+      memoriser: function () {
+        return Hors.ecrire('session', { token: Api.jeton, utilisateur: this.utilisateur, parametres: this.parametres, referentiels: this.referentiels, modulesEnseignes: this.modulesEnseignes });
+      },
+
+      ouvrirSession: function (token, utilisateur) {
+        Api.jeton = token;
+        this.utilisateur = utilisateur;
+        var self = this;
+        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); });
+      },
+
+      /** Recharge utilisateur, paramètres et référentiels depuis l'API. */
+      rafraichir: function () {
+        var self = this;
+        return Api.appeler('demarrage').then(function (d) {
+          self.utilisateur = d.utilisateur;
+          if (d.parametres) self.parametres = d.parametres;
+          if (d.referentiels) self.referentiels = d.referentiels;
+          if (d.modules_enseignes) self.modulesEnseignes = d.modules_enseignes;
+          return self.memoriser();
+        });
+      },
+
+      mettreAJourUtilisateur: function (u) {
+        this.utilisateur = u;
+        return this.memoriser();
+      },
+
+      fermerSession: function () {
+        this.utilisateur = null; this.parametres = null; this.referentiels = null; this.modulesEnseignes = []; Api.jeton = '';
+        return Hors.effacer('session');
+      },
+
+      deconnecter: function () {
+        var self = this;
+        var p = this.enLigne ? Api.appeler('deconnexion').catch(function () { }) : Promise.resolve();
+        return p.then(function () { return self.fermerSession(); }).then(function () { self.aller('connexion'); });
+      },
+
+      demarrer: function () {
+        var self = this;
+        window.addEventListener('hashchange', function () { self.appliquerRoute(); });
+        window.addEventListener('online', function () { self.enLigne = true; });
+        window.addEventListener('offline', function () { self.enLigne = false; });
+        Api.surErreur = function (e) {
+          if (e.code === 'SESSION' && self.utilisateur) {
+            self.fermerSession().then(function () { self.notifier(e.message, 'erreur'); self.aller('connexion'); });
+          } else if (e.code === 'MOT_DE_PASSE_A_CHANGER' && self.utilisateur) {
+            self.utilisateur.doit_changer_mot_de_passe = true;
+            self.appliquerRoute();
+          }
+        };
+        return Hors.lire('session').then(function (s) {
+          if (s && s.token) {
+            Api.jeton = s.token;
+            self.utilisateur = s.utilisateur; self.parametres = s.parametres; self.referentiels = s.referentiels; self.modulesEnseignes = s.modulesEnseignes || [];
+          }
+          self.appliquerRoute();
+          self.pret = true;
+          if (s && s.token && self.enLigne) {
+            return self.rafraichir().then(function () { self.appliquerRoute(); }).catch(function () { /* hors ligne : on garde les données en mémoire */ });
+          }
+        });
+      }
+    });
+  });
+
+  document.addEventListener('alpine:initialized', function () {
+    Alpine.store('app').demarrer();
+  });
+
+  // Service worker : l'appli s'ouvre sans réseau.
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && !window.CDFP_DEMO_SANS_SW) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* navigateur sans service worker */ });
+    });
+  }
+})();
