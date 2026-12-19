@@ -410,7 +410,7 @@
                   <template x-if="r.modules.length && !filiereModules">
                     <section class="carte carte-pad" style="gap: 12px" aria-label="Choisir une filière">
                       <p class="petit-gris" style="margin: 0">Choisissez une filière pour voir ses modules.</p>
-                      <div class="grille-filieres">
+                      <div class="grille-choix-filiere">
                         <template x-for="f in filieresModules" :key="f.nom">
                           <button type="button" class="choix-filiere" @click="choisirFiliereModules(f.nom || '(sans filière)')"><span x-text="f.nom || 'Sans filière'"></span><span class="petit-gris" x-text="pluriel(f.nombre, 'module')"></span></button>
                         </template>

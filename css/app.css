@@ -182,7 +182,7 @@ button.ligne-classe:hover { background: var(--bleu-pale); }
 .multi .liste label:hover { background: var(--fond); }
 .multi .liste input { width: 18px; height: 18px; accent-color: var(--bleu); }
 .multi .liste select.filiere-multi { width: 100%; height: 38px; margin-bottom: 4px; padding: 0 8px; border: 1px solid var(--bordure-champ); border-radius: 8px; background: #FFFFFF; font-size: 14px; }
-.grille-filieres { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.grille-choix-filiere { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .choix-filiere { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border: 1px solid var(--bordure-champ); border-radius: 10px; background: #FFFFFF; font-size: 14px; font-weight: 600; color: var(--texte); text-align: left; cursor: pointer; }
 .choix-filiere:hover { border-color: var(--bleu); background: var(--fond); }
 
