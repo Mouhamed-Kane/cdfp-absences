@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tests du calcul des heures — CDFP</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  main { max-width: 900px; margin: 0 auto; padding: 28px 16px; display: flex; flex-direction: column; gap: 16px; }
+  .ok { color: var(--present-texte); font-weight: 600; } .ko { color: var(--absent-texte); font-weight: 600; }
+</style>
+<script src="js/calcul.js"></script>
+<script src="js/calcul-tests.js"></script>
+</head>
+<body>
+<main>
+  <h1 style="margin: 0; font-size: 26px">Tests du calcul des heures</h1>
+  <div id="resume" class="alerte"></div>
+  <section class="carte tableau-carte"><table class="tableau"><thead><tr><th>Cas</th><th>Résultat</th></tr></thead><tbody id="lignes"></tbody></table></section>
+</main>
+<script>
+  var res = CalculTests.executer(Calcul);
+  var ko = res.filter(function (r) { return !r.ok; }).length;
+  var resume = document.getElementById('resume');
+  resume.className = 'alerte ' + (ko ? 'alerte-erreur' : 'alerte-ok');
+  resume.textContent = (res.length - ko) + ' / ' + res.length + ' tests réussis';
+  var tb = document.getElementById('lignes');
+  res.forEach(function (r) {
+    var tr = document.createElement('tr');
+    var a = document.createElement('td'); a.textContent = r.nom;
+    var b = document.createElement('td'); b.className = r.ok ? 'ok' : 'ko'; b.textContent = r.ok ? 'Réussi' : 'Échec : ' + r.message;
+    tr.appendChild(a); tr.appendChild(b); tb.appendChild(tr);
+  });
+</script>
+</body>
+</html>

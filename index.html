@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Suivi des absences — CDFP de Podor</title>
+<meta name="description" content="Suivi des absences des apprenants du CDFP de Podor">
+<meta name="theme-color" content="#0F4ACD">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="images/favicon.png">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+<link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script src="js/config.js"></script>
+<script src="js/offline.js"></script>
+<script src="js/api.js"></script>
+<script src="js/calcul.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ecrans/connexion.js"></script>
+<script src="js/ecrans/motdepasse.js"></script>
+<script src="js/ecrans/comptes.js"></script>
+<script src="js/ecrans/referentiels.js"></script>
+<script src="js/ecrans/parametres.js"></script>
+<script src="js/ecrans/profil.js"></script>
+<script defer src="js/vendor/alpine.min.js"></script>
+</head>
+<body x-data>
+
+<!-- Chargement -->
+<div class="chargement" x-show="!$store.app.pret">
+  <img src="images/logo-cdfp.png" alt="Logo du CDFP de Podor">
+  <span>Chargement…</span>
+</div>
+
+<!-- ===================== Connexion (Main.dc.html) ===================== -->
+<template x-if="$store.app.pret && $store.app.route === 'connexion'">
+  <div class="ecran-connexion" x-data="ecranConnexion">
+    <div class="connexion">
+      <div class="tete">
+        <img src="images/logo-cdfp.png" alt="Logo du CDFP de Podor">
+        <h1>Suivi des absences</h1>
+        <p class="sous-titre">CDFP de Podor</p>
+      </div>
+      <form @submit.prevent="soumettre()" novalidate>
+        <div class="champ">
+          <label for="identifiant">Téléphone ou e-mail</label>
+          <input id="identifiant" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="77 000 00 00" x-model="identifiant">
+        </div>
+        <div class="champ">
+          <label for="mdp">Mot de passe</label>
+          <input id="mdp" type="password" autocomplete="current-password" placeholder="Votre mot de passe" x-model="motDePasse">
+        </div>
+        <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+        <button type="submit" class="btn-connexion" :disabled="envoi" x-text="envoi ? 'Connexion…' : 'Se connecter'"></button>
+        <p class="aide-mdp">Mot de passe oublié ? Adressez-vous à l’administration du centre.</p>
+      </form>
+      <div class="pied">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F4ACD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l20 20"></path><path d="M8.5 16.5a5 5 0 0 1 7 0"></path><path d="M5 12.9a10 10 0 0 1 5.2-2.8"></path><path d="M19 12.9a10 10 0 0 0-2.3-1.6"></path><path d="M12 20h.01"></path></svg>
+        <span>L’appel fonctionne aussi sans connexion</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ===================== Changer mon mot de passe (sans maquette) ===================== -->
+<template x-if="$store.app.pret && $store.app.utilisateur && $store.app.route === 'mot-de-passe'">
+  <div class="ecran-connexion" x-data="ecranMotDePasse">
+    <div class="connexion">
+      <div class="tete">
+        <img src="images/logo-cdfp.png" alt="Logo du CDFP de Podor">
+        <h1>Changer mon mot de passe</h1>
+        <p class="sous-titre" x-text="provisoire ? 'Votre mot de passe est provisoire : choisissez le vôtre pour continuer.' : F.nomComplet($store.app.utilisateur)"></p>
+      </div>
+      <form @submit.prevent="soumettre()" novalidate>
+        <div class="champ">
+          <label for="mdp-ancien" x-text="provisoire ? 'Mot de passe provisoire' : 'Mot de passe actuel'"></label>
+          <input id="mdp-ancien" :type="voir ? 'text' : 'password'" autocomplete="current-password" x-model="ancien">
+        </div>
+        <div class="champ">
+          <label for="mdp-nouveau">Nouveau mot de passe</label>
+          <input id="mdp-nouveau" :type="voir ? 'text' : 'password'" autocomplete="new-password" x-model="nouveau" aria-describedby="mdp-aide">
+          <span class="aide" id="mdp-aide">Au moins 8 caractères.</span>
+        </div>
+        <div class="champ">
+          <label for="mdp-confirmation">Confirmer le nouveau mot de passe</label>
+          <input id="mdp-confirmation" :type="voir ? 'text' : 'password'" autocomplete="new-password" x-model="confirmation">
+        </div>
+        <label class="case"><input type="checkbox" x-model="voir">Afficher les mots de passe</label>
+        <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+        <button type="submit" class="btn-connexion" :disabled="envoi" x-text="envoi ? 'Enregistrement…' : 'Enregistrer'"></button>
+        <template x-if="!provisoire"><a href="#/profil" class="aide-mdp">Annuler</a></template>
+        <template x-if="provisoire"><button type="button" class="lien aide-mdp" @click="$store.app.deconnecter()">Se déconnecter</button></template>
+      </form>
+    </div>
+  </div>
+</template>
+
+<!-- ===================== Application connectée ===================== -->
+<template x-if="$store.app.pret && $store.app.utilisateur && $store.app.definition && $store.app.route !== 'mot-de-passe'">
+  <div class="web" :class="{ 'vue-formateur': $store.app.estFormateur, 'avec-barre-bas': $store.app.estFormateur }">
+
+    <!-- Menu latéral (tous les rôles ; le formateur l'a sur grand écran) -->
+    <aside class="menu-lateral" :class="{ ouvert: $store.app.menuOuvert, 'seulement-large': $store.app.estFormateur }">
+      <div class="entete-menu">
+        <div class="marque">
+          <img src="images/logo-cdfp.png" alt="Logo du CDFP de Podor">
+          <div><span class="nom">CDFP de Podor</span><span class="sous">Suivi des absences</span></div>
+        </div>
+        <button type="button" class="btn btn-secondaire btn-petit bouton-menu" @click="$store.app.menuOuvert = !$store.app.menuOuvert" :aria-expanded="$store.app.menuOuvert" aria-controls="menu-principal">Menu</button>
+      </div>
+      <nav aria-label="Menu" id="menu-principal">
+        <template x-for="m in $store.app.menu" :key="m[0]">
+          <a :href="'#/' + m[0]" x-text="m[1]" :aria-current="$store.app.estActif(m[0]) ? 'page' : null" @click="$store.app.menuOuvert = false"></a>
+        </template>
+      </nav>
+      <a class="bloc-utilisateur" :href="$store.app.estFormateur ? '#/profil' : '#/profil'" title="Modifier mon profil" :aria-current="$store.app.route === 'profil' ? 'page' : null">
+        <span class="avatar" x-text="F.initiales($store.app.utilisateur)"></span>
+        <span class="infos"><span class="nom-u" x-text="F.nomComplet($store.app.utilisateur)"></span><span class="role-u" x-text="'Rôle : ' + F.role($store.app.role).toLowerCase()"></span></span>
+      </a>
+    </aside>
+
+    <main class="contenu">
+      <div class="bandeau-hors-ligne" x-show="!$store.app.enLigne" role="status">Hors connexion : les modifications attendent le retour du réseau.</div>
+      <div class="bandeau-hors-ligne" x-show="$store.app.demo" style="background: var(--bleu-pale); color: var(--bleu-survol)">Mode démonstration : données fictives enregistrées dans ce navigateur.</div>
+
+      <!-- ===== Écrans à venir ===== -->
+      <template x-if="$store.app.definition.sprint">
+        <div style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page"><div class="titres"><h1 x-text="$store.app.definition.titre"></h1></div></div>
+          <section class="carte a-venir">
+            <h2 x-text="'Cet écran arrive au sprint ' + $store.app.definition.sprint"></h2>
+            <p>Le sprint 1 pose le socle : connexion, comptes et rôles, référentiels, paramètres et profil.</p>
+          </section>
+        </div>
+      </template>
+
+      <!-- ===== Comptes et rôles (Comptes.dc.html) ===== -->
+      <template x-if="$store.app.route === 'comptes'">
+        <div x-data="ecranComptes" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="titres" style="display: flex; flex-direction: column; gap: 4px">
+            <h1 style="margin: 0; font-size: 26px; font-weight: 700">Comptes et rôles</h1>
+            <p style="margin: 0; font-size: 14px; color: var(--texte-2)">Un compte par personne. Connexion par numéro de téléphone ou e-mail.</p>
+          </div>
+          <div class="pilules" role="tablist" aria-label="Filtrer par rôle">
+            <template x-for="f in filtres" :key="f[0]">
+              <button type="button" role="tab" class="pilule" :aria-selected="filtre === f[0] ? 'true' : 'false'" @click="filtre = f[0]; toutAfficher = false; selection = []" x-text="f[1] + ' · ' + compte(f[0])"></button>
+            </template>
+          </div>
+          <div class="alerte alerte-erreur" x-show="erreurChargement" x-text="erreurChargement"></div>
+          <div class="deux-colonnes">
+            <section class="carte tableau-carte col-large">
+              <div class="barre-selection" x-show="selection.length" style="margin: 8px 0">
+                <span x-text="selection.length + (selection.length > 1 ? ' comptes sélectionnés' : ' compte sélectionné')"></span>
+                <span class="actions">
+                  <button type="button" class="btn btn-secondaire btn-petit" @click="selection = []">Annuler</button>
+                  <button type="button" class="btn btn-danger btn-petit" @click="demanderSuppressionMasse()">Supprimer la sélection</button>
+                </span>
+              </div>
+              <table class="tableau" style="min-width: 720px">
+                <thead><tr>
+                  <th class="case-sel" x-show="peutSupprimerEnMasse"><input type="checkbox" aria-label="Tout sélectionner" :checked="toutSelectionne" @change="basculerTout()" :disabled="!selectionnables.length"></th>
+                  <th>Nom</th><th>Rôle</th><th>Identifiant</th><th>Dernière connexion</th><th></th>
+                </tr></thead>
+                <tbody>
+                  <template x-if="!charge"><tr><td colspan="6" class="gris">Chargement…</td></tr></template>
+                  <template x-if="charge && !liste.length"><tr><td colspan="6" class="gris">Aucun compte pour ce rôle.</td></tr></template>
+                  <template x-for="c in visibles" :key="c.id">
+                    <tr>
+                      <td class="case-sel" x-show="peutSupprimerEnMasse"><input type="checkbox" :value="c.id" x-model="selection" :disabled="!c.peut_supprimer" :aria-label="'Sélectionner ' + F.nomComplet(c)"></td>
+                      <td>
+                        <span style="font-weight: 600" x-text="F.nomComplet(c)"></span>
+                        <template x-if="c.role === 'formateur' && modulesDe(c)"><span><br><span class="secondaire" x-text="modulesDe(c)"></span></span></template>
+                      </td>
+                      <td><span class="pastille" :class="'role-' + c.role" x-text="F.role(c.role)"></span></td>
+                      <td x-text="F.identifiant(c)"></td>
+                      <td>
+                        <template x-if="c.derniere_connexion"><span class="gris" x-text="F.derniereConnexion(c.derniere_connexion)"></span></template>
+                        <template x-if="!c.derniere_connexion"><span class="pastille pastille-attention">Jamais connecté</span></template>
+                      </td>
+                      <td class="droite">
+                        <template x-if="c.peut_modifier && (c.derniere_connexion || !c.peut_regenerer)"><a href="#modifier" style="font-weight: 600" @click.prevent="modifier(c)">Modifier</a></template>
+                        <template x-if="c.peut_modifier && !c.derniere_connexion && c.peut_regenerer">
+                          <span style="display: inline-flex; gap: 14px"><a href="#renvoyer" style="font-weight: 600" @click.prevent="demanderRegeneration(c)">Renvoyer l’accès</a><a href="#modifier" style="font-weight: 600" @click.prevent="modifier(c)">Modifier</a></span>
+                        </template>
+                        <template x-if="!c.peut_modifier"><span class="secondaire">Super-admin</span></template>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+              <p class="pied-tableau" x-show="reste > 0"><span x-text="texteReste"></span> · <a href="#tout" @click.prevent="toutAfficher = true">Afficher tout</a></p>
+            </section>
+
+            <!-- Nouveau compte (super-admin seulement) -->
+            <form id="panneau-compte" class="carte carte-pad col-etroite" style="gap: 14px" aria-label="Nouveau compte" x-show="panneau === 'nouveau' && peutCreer" @submit.prevent="creer()" novalidate>
+              <h2>Nouveau compte</h2>
+              <div class="grille-2">
+                <div class="champ"><label for="c-prenom">Prénom</label><input id="c-prenom" type="text" x-model="form.prenom" autocomplete="off"></div>
+                <div class="champ"><label for="c-nom">Nom</label><input id="c-nom" type="text" x-model="form.nom" autocomplete="off"></div>
+              </div>
+              <div class="champ"><label for="c-id">Téléphone ou e-mail</label><input id="c-id" type="text" placeholder="Sert d’identifiant" x-model="form.identifiant" autocomplete="off" autocapitalize="off"></div>
+              <div class="champ"><label for="c-role">Rôle</label>
+                <select id="c-role" x-model="form.role"><option value="formateur">Formateur</option><option value="surveillant">Surveillant</option><option value="chef_travaux">Chef de travaux</option><option value="super_admin">Super-admin</option></select>
+              </div>
+              <div class="champ" x-show="form.role === 'formateur'">
+                <span class="libelle" id="c-modules-l">Modules enseignés</span>
+                <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
+                  <button type="button" aria-labelledby="c-modules-l" :aria-expanded="modulesOuvert" @click="modulesOuvert = !modulesOuvert" x-text="libelleModules"></button>
+                  <div class="liste" x-show="modulesOuvert" x-cloak>
+                    <template x-if="!modules.length"><p class="petit-gris" style="margin: 8px">Aucun module : ajoutez-les dans « Modules et salles ».</p></template>
+                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="m.nom"></span></label></template>
+                  </div>
+                </div>
+              </div>
+              <label class="case"><input type="checkbox" x-model="form.provisoire">Mot de passe provisoire, à changer à la première connexion</label>
+              <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+              <button type="submit" class="btn btn-primaire" :disabled="envoi" x-text="envoi ? 'Création…' : 'Créer le compte'"></button>
+            </form>
+
+            <!-- Modifier un compte -->
+            <form id="panneau-compte-modif" class="carte carte-pad col-etroite" style="gap: 14px" aria-label="Modifier le compte" x-show="panneau === 'modifier'" @submit.prevent="enregistrer()" novalidate>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+                <h2>Modifier le compte</h2>
+                <span class="pastille" :class="'role-' + form.role" x-text="F.role(form.role)"></span>
+              </div>
+              <div class="grille-2">
+                <div class="champ"><label for="m-prenom">Prénom</label><input id="m-prenom" type="text" x-model="form.prenom" autocomplete="off"></div>
+                <div class="champ"><label for="m-nom">Nom</label><input id="m-nom" type="text" x-model="form.nom" autocomplete="off"></div>
+              </div>
+              <div class="champ"><label for="m-tel">Téléphone</label><input id="m-tel" type="tel" inputmode="tel" placeholder="77 000 00 00" x-model="form.telephone" autocomplete="off"></div>
+              <div class="champ"><label for="m-email">E-mail</label><input id="m-email" type="email" x-model="form.email" autocomplete="off" autocapitalize="off"><span class="aide">Au moins un des deux. Chacun peut servir d’identifiant.</span></div>
+              <div class="champ" x-show="form.peutChangerRole"><label for="m-role">Rôle</label>
+                <select id="m-role" x-model="form.role"><option value="formateur">Formateur</option><option value="surveillant">Surveillant</option><option value="chef_travaux">Chef de travaux</option><option value="super_admin">Super-admin</option></select>
+                <span class="aide" x-show="form.role !== form.roleInitial">Le nouveau rôle s’applique dès sa prochaine action dans l’appli.</span>
+              </div>
+              <div class="champ" x-show="form.role === 'formateur'">
+                <span class="libelle" id="m-modules-l">Modules enseignés</span>
+                <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
+                  <button type="button" aria-labelledby="m-modules-l" :aria-expanded="modulesOuvert" @click="modulesOuvert = !modulesOuvert" x-text="libelleModules"></button>
+                  <div class="liste" x-show="modulesOuvert" x-cloak>
+                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="m.nom"></span></label></template>
+                  </div>
+                </div>
+              </div>
+              <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+              <div class="actions">
+                <button type="submit" class="btn btn-primaire" :disabled="envoi">Enregistrer</button>
+                <button type="button" class="btn btn-secondaire" @click="fermerPanneau()">Annuler</button>
+              </div>
+              <template x-if="form.id && form.id !== $store.app.utilisateur.id">
+                <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--separateur)">
+                  <button type="button" class="btn btn-secondaire" @click="demanderRegeneration(comptes.find(x => x.id === form.id))">Régénérer le mot de passe</button>
+                  <button type="button" class="btn btn-danger" @click="demanderSuppression(comptes.find(x => x.id === form.id))">Supprimer le compte</button>
+                </div>
+              </template>
+              <template x-if="form.id === $store.app.utilisateur.id">
+                <p class="petit-gris" style="margin: 0">C’est votre compte : votre mot de passe se change dans <a href="#/mot-de-passe">Changer mon mot de passe</a>.</p>
+              </template>
+            </form>
+          </div>
+
+          <!-- Fenêtres -->
+          <template x-if="dialogue">
+            <div class="voile" @keydown.escape.window="if (dialogue.type !== 'mdp') dialogue = null">
+              <div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="dlg-titre">
+                <template x-if="dialogue.type === 'mdp'">
+                  <div style="display: flex; flex-direction: column; gap: 14px">
+                    <h2 id="dlg-titre" x-text="dialogue.titre"></h2>
+                    <p>Mot de passe <span x-text="dialogue.provisoire ? 'provisoire' : ''"></span> de <strong x-text="F.nomComplet(dialogue.compte)"></strong> (identifiant <span x-text="F.identifiant(dialogue.compte)"></span>) :</p>
+                    <div class="code-mdp"><span x-text="dialogue.mdp"></span><button type="button" class="btn btn-secondaire btn-petit" @click="copier(dialogue.mdp)">Copier</button></div>
+                    <p>Transmettez-le à la personne en main propre ou par téléphone. Il ne sera plus affiché<span x-show="dialogue.provisoire"> ; elle choisira le sien à la première connexion</span>.</p>
+                    <div class="boutons"><button type="button" class="btn btn-primaire" @click="dialogue = null">C’est noté</button></div>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'regenerer'">
+                  <div style="display: flex; flex-direction: column; gap: 14px">
+                    <h2 id="dlg-titre">Régénérer le mot de passe ?</h2>
+                    <p><strong x-text="F.nomComplet(dialogue.compte)"></strong> recevra un mot de passe provisoire, à changer à sa prochaine connexion. Ses appareils connectés seront déconnectés.</p>
+                    <div class="alerte alerte-erreur" x-show="dialogue.erreur" x-text="dialogue.erreur"></div>
+                    <div class="boutons"><button type="button" class="btn btn-secondaire" @click="dialogue = null">Annuler</button><button type="button" class="btn btn-primaire" :disabled="envoi" @click="regenerer()">Régénérer</button></div>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'supprimer'">
+                  <div style="display: flex; flex-direction: column; gap: 14px">
+                    <h2 id="dlg-titre">Supprimer ce compte ?</h2>
+                    <p>Le compte de <strong x-text="F.nomComplet(dialogue.compte)"></strong> (<span x-text="F.role(dialogue.compte.role).toLowerCase()"></span>) sera supprimé. Cette personne ne pourra plus se connecter. La suppression est inscrite au journal.</p>
+                    <div class="alerte alerte-erreur" x-show="dialogue.erreur" x-text="dialogue.erreur"></div>
+                    <div class="boutons"><button type="button" class="btn btn-secondaire" @click="dialogue = null">Annuler</button><button type="button" class="btn btn-danger" :disabled="envoi" @click="supprimer()">Supprimer</button></div>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'masse'">
+                  <div style="display: flex; flex-direction: column; gap: 14px">
+                    <h2 id="dlg-titre" x-text="'Supprimer ' + dialogue.nombre + (dialogue.nombre > 1 ? ' comptes ?' : ' compte ?')"></h2>
+                    <p>Ces personnes ne pourront plus se connecter. Chaque suppression est inscrite au journal.</p>
+                    <div class="alerte alerte-erreur" x-show="dialogue.erreur" x-text="dialogue.erreur"></div>
+                    <div class="boutons"><button type="button" class="btn btn-secondaire" @click="dialogue = null">Annuler</button><button type="button" class="btn btn-danger" :disabled="envoi" @click="supprimerMasse()" x-text="'Supprimer ' + dialogue.nombre + (dialogue.nombre > 1 ? ' comptes' : ' compte')"></button></div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Référentiels (Referentiels.dc.html) ===== -->
+      <template x-if="$store.app.route.indexOf('referentiels') === 0">
+        <div x-data="ecranReferentiels" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page">
+            <div class="titres">
+              <h1 x-text="{ filieres: 'Filières et classes', annees: 'Années scolaires', modules: 'Modules', salles: 'Salles' }[onglet]"></h1>
+              <p x-show="onglet === 'filieres'" x-text="resume"></p>
+              <p x-show="onglet === 'annees'">Une seule année est active : c’est elle que voient les formulaires d’inscription.</p>
+              <p x-show="onglet === 'modules'" x-text="pluriel(r.modules.length, 'module') + ' · ' + pluriel(r.salles.length, 'salle')"></p>
+              <p x-show="onglet === 'salles'" x-text="pluriel(r.salles.length, 'salle') + ' · facultatives dans l’emploi du temps'"></p>
+            </div>
+            <div class="actions">
+              <template x-if="onglet === 'filieres' && droits.filieres_classes">
+                <span class="actions">
+                  <button type="button" class="btn btn-secondaire" @click="ouvrir('filiere')">Ajouter une filière</button>
+                  <button type="button" class="btn btn-primaire" @click="ouvrir('classe')" :disabled="!r.filieres.length || !r.annees.length">Ajouter une classe</button>
+                </span>
+              </template>
+              <template x-if="onglet === 'annees' && droits.annees"><button type="button" class="btn btn-primaire" @click="ouvrir('annee')">Ajouter une année</button></template>
+              <template x-if="onglet === 'modules' && droits.modules_salles"><button type="button" class="btn btn-primaire" @click="ouvrir('module')">Ajouter un module</button></template>
+              <template x-if="onglet === 'salles' && droits.modules_salles"><button type="button" class="btn btn-primaire" @click="ouvrir('salle')">Ajouter une salle</button></template>
+            </div>
+          </div>
+          <div class="onglets" role="tablist" aria-label="Référentiels">
+            <a href="#/referentiels/annees" role="tab" class="onglet" :aria-selected="onglet === 'annees' ? 'true' : 'false'">Années scolaires</a>
+            <a href="#/referentiels" role="tab" class="onglet" :aria-selected="onglet === 'filieres' ? 'true' : 'false'">Filières et classes</a>
+            <a href="#/referentiels/modules" role="tab" class="onglet" :aria-selected="onglet === 'modules' ? 'true' : 'false'">Modules</a>
+            <a href="#/referentiels/salles" role="tab" class="onglet" :aria-selected="onglet === 'salles' ? 'true' : 'false'">Salles</a>
+          </div>
+
+          <div class="deux-colonnes">
+            <!-- Colonne principale -->
+            <div class="col-large" style="flex-basis: 640px">
+              <!-- Filières et classes -->
+              <template x-if="onglet === 'filieres'">
+                <div style="display: flex; flex-direction: column; gap: 16px">
+                  <div class="champ-ligne" x-show="r.annees.length > 1">
+                    <label for="annee-vue" style="font-size: 13px; font-weight: 600">Classes de l’année</label>
+                    <select id="annee-vue" x-model="anneeVue" style="height: 40px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 8px; background: #FFFFFF; font-size: 14px">
+                      <template x-for="a in r.annees" :key="a.id"><option :value="a.id" x-text="a.libelle + (a.active ? ' (active)' : '')" :selected="a.id === anneeVue"></option></template>
+                    </select>
+                  </div>
+                  <template x-if="!r.annees.length"><div class="carte vide">Aucune année scolaire. <span x-show="droits.annees">Commencez par <a href="#/referentiels/annees">ajouter l’année en cours</a>.</span><span x-show="!droits.annees">Le super-admin doit d’abord créer l’année en cours.</span></div></template>
+                  <template x-if="r.annees.length && !r.filieres.length"><div class="carte vide">Aucune filière pour l’instant.</div></template>
+                  <div class="grille-filieres">
+                    <template x-for="f in r.filieres" :key="f.id">
+                      <section class="carte carte-filiere">
+                        <div class="tete"><h2 x-text="f.nom"></h2><a href="#modifier" style="font-size: 13px; font-weight: 600" x-show="droits.filieres_classes" @click.prevent="ouvrir('filiere', f)">Modifier</a></div>
+                        <template x-for="c in classesDe(f.id)" :key="c.id">
+                          <button type="button" class="ligne-classe" @click="droits.filieres_classes && ouvrir('classe', c)" :title="droits.filieres_classes ? 'Modifier la classe' : ''"><span class="niv" x-text="c.niveau"></span><span class="eff" x-text="pluriel(c.effectif, 'apprenant')"></span></button>
+                        </template>
+                        <template x-if="!classesDe(f.id).length"><span class="petit-gris">Aucune classe cette année.</span></template>
+                      </section>
+                    </template>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Années scolaires -->
+              <template x-if="onglet === 'annees'">
+                <section class="carte tableau-carte">
+                  <table class="tableau">
+                    <thead><tr><th>Année</th><th>Début</th><th>Fin</th><th>Classes</th><th>Statut</th><th></th></tr></thead>
+                    <tbody>
+                      <template x-if="!r.annees.length"><tr><td colspan="6" class="gris">Aucune année scolaire.</td></tr></template>
+                      <template x-for="a in r.annees" :key="a.id">
+                        <tr>
+                          <td style="font-weight: 600" x-text="a.libelle"></td>
+                          <td x-text="F.date(a.date_debut, true)"></td>
+                          <td x-text="F.date(a.date_fin, true)"></td>
+                          <td x-text="r.classes.filter(c => c.annee_id === a.id).length"></td>
+                          <td><span class="pastille" :class="a.active ? 'pastille-active' : 'pastille-archivee'" x-text="a.active ? 'Active' : 'Archivée'"></span></td>
+                          <td class="droite">
+                            <template x-if="droits.annees">
+                              <span style="display: inline-flex; gap: 14px">
+                                <a href="#activer" style="font-weight: 600" x-show="!a.active" @click.prevent="activer(a)">Rendre active</a>
+                                <a href="#modifier" style="font-weight: 600" @click.prevent="ouvrir('annee', a)">Modifier</a>
+                              </span>
+                            </template>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </section>
+              </template>
+
+              <!-- Modules -->
+              <template x-if="onglet === 'modules'">
+                <section class="carte tableau-carte">
+                  <table class="tableau">
+                    <thead><tr><th>Module</th><th>Code</th><th></th></tr></thead>
+                    <tbody>
+                      <template x-if="!r.modules.length"><tr><td colspan="3" class="gris">Aucun module.</td></tr></template>
+                      <template x-for="m in r.modules" :key="m.id">
+                        <tr><td style="font-weight: 600" x-text="m.nom"></td><td class="gris" x-text="m.code || '—'"></td>
+                          <td class="droite"><a href="#modifier" style="font-weight: 600" x-show="droits.modules_salles" @click.prevent="ouvrir('module', m)">Modifier</a></td></tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </section>
+              </template>
+
+              <!-- Salles -->
+              <template x-if="onglet === 'salles'">
+                <section class="carte tableau-carte">
+                  <table class="tableau">
+                    <thead><tr><th>Salle</th><th></th></tr></thead>
+                    <tbody>
+                      <template x-if="!r.salles.length"><tr><td colspan="2" class="gris">Aucune salle.</td></tr></template>
+                      <template x-for="s in r.salles" :key="s.id">
+                        <tr><td style="font-weight: 600" x-text="s.nom"></td>
+                          <td class="droite"><a href="#modifier" style="font-weight: 600" x-show="droits.modules_salles" @click.prevent="ouvrir('salle', s)">Modifier</a></td></tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </section>
+              </template>
+            </div>
+
+            <!-- Colonne de droite (résumés, comme la maquette) -->
+            <div class="col-etroite" style="flex-basis: 300px; display: flex; flex-direction: column; gap: 16px">
+              <section class="carte carte-resume">
+                <h2>Années scolaires</h2>
+                <template x-if="!r.annees.length"><span class="petit-gris">Aucune année.</span></template>
+                <template x-for="a in r.annees" :key="a.id">
+                  <div class="ligne-annee"><span :style="a.active ? 'font-weight: 600' : ''" x-text="a.libelle"></span><span class="pastille" :class="a.active ? 'pastille-active' : 'pastille-archivee'" x-text="a.active ? 'Active' : 'Archivée'"></span></div>
+                </template>
+              </section>
+              <section class="carte carte-resume">
+                <h2 x-text="'Modules · ' + r.modules.length"></h2>
+                <div class="liste-etiquettes"><template x-for="m in r.modules" :key="m.id"><span class="etiquette" x-text="m.nom"></span></template></div>
+              </section>
+              <section class="carte carte-resume">
+                <h2 x-text="'Salles · ' + r.salles.length"></h2>
+                <div class="liste-etiquettes"><template x-for="s in r.salles" :key="s.id"><span class="etiquette" x-text="s.nom"></span></template></div>
+              </section>
+            </div>
+          </div>
+
+          <!-- Fenêtre d'ajout ou de modification -->
+          <template x-if="dialogue">
+            <div class="voile" @keydown.escape.window="dialogue = null">
+              <form class="fenetre" role="dialog" aria-modal="true" aria-labelledby="ref-titre" @submit.prevent="enregistrer()" novalidate>
+                <h2 id="ref-titre" x-text="titreDialogue"></h2>
+                <template x-if="dialogue.type === 'annee'">
+                  <div style="display: flex; flex-direction: column; gap: 12px">
+                    <div class="champ"><label for="d-lib">Libellé</label><input id="d-lib" type="text" placeholder="2026-2027" x-model="dialogue.vals.libelle"></div>
+                    <div class="grille-2">
+                      <div class="champ"><label for="d-deb">Début</label><input id="d-deb" type="date" x-model="dialogue.vals.date_debut"></div>
+                      <div class="champ"><label for="d-fin">Fin</label><input id="d-fin" type="date" x-model="dialogue.vals.date_fin"></div>
+                    </div>
+                    <span class="petit-gris">Les dates servent à la réinscription annuelle (fin de l’ancienne inscription, début de la nouvelle).</span>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'filiere'">
+                  <div style="display: flex; flex-direction: column; gap: 12px">
+                    <div class="champ"><label for="d-fnom">Nom de la filière</label><input id="d-fnom" type="text" placeholder="Électricité" x-model="dialogue.vals.nom"></div>
+                    <div class="champ"><label for="d-fcode">Code (facultatif)</label><input id="d-fcode" type="text" x-model="dialogue.vals.code"></div>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'classe'">
+                  <div style="display: flex; flex-direction: column; gap: 12px">
+                    <div class="champ"><label for="d-cfil">Filière</label>
+                      <select id="d-cfil" x-model="dialogue.vals.filiere_id"><template x-for="f in r.filieres" :key="f.id"><option :value="f.id" x-text="f.nom" :selected="f.id === dialogue.vals.filiere_id"></option></template></select></div>
+                    <div class="grille-2">
+                      <div class="champ"><label for="d-cniv">Niveau</label><input id="d-cniv" type="text" placeholder="BEP1" x-model="dialogue.vals.niveau"></div>
+                      <div class="champ"><label for="d-cann">Année scolaire</label>
+                        <select id="d-cann" x-model="dialogue.vals.annee_id"><template x-for="a in r.annees" :key="a.id"><option :value="a.id" x-text="a.libelle" :selected="a.id === dialogue.vals.annee_id"></option></template></select></div>
+                    </div>
+                    <div class="champ"><label for="d-cnom">Nom affiché (facultatif)</label><input id="d-cnom" type="text" :placeholder="(dialogue.vals.niveau || 'BEP1').toUpperCase() + ' ' + ((filiere(dialogue.vals.filiere_id) || {}).nom || '')" x-model="dialogue.vals.nom"></div>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'module'">
+                  <div style="display: flex; flex-direction: column; gap: 12px">
+                    <div class="champ"><label for="d-mnom">Nom du module</label><input id="d-mnom" type="text" x-model="dialogue.vals.nom"></div>
+                    <div class="champ"><label for="d-mcode">Code (facultatif)</label><input id="d-mcode" type="text" placeholder="EL-507-01-OS1" x-model="dialogue.vals.code"></div>
+                  </div>
+                </template>
+                <template x-if="dialogue.type === 'salle'">
+                  <div class="champ"><label for="d-snom">Nom de la salle</label><input id="d-snom" type="text" placeholder="Salle 1" x-model="dialogue.vals.nom"></div>
+                </template>
+                <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+                <div class="alerte alerte-attention" x-show="dialogue.confirmer">Confirmez la suppression : cliquez de nouveau sur « Supprimer ».</div>
+                <div class="boutons" style="justify-content: space-between">
+                  <span><button type="button" class="btn btn-danger" x-show="dialogue.vals.id && !(dialogue.type === 'annee' && (annee(dialogue.vals.id) || {}).active)" :disabled="envoi" @click="supprimer()">Supprimer</button></span>
+                  <span class="actions"><button type="button" class="btn btn-secondaire" @click="dialogue = null">Annuler</button><button type="submit" class="btn btn-primaire" :disabled="envoi">Enregistrer</button></span>
+                </div>
+              </form>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Paramètres (Parametres.dc.html) ===== -->
+      <template x-if="$store.app.route === 'parametres'">
+        <div x-data="ecranParametres" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page">
+            <div class="titres">
+              <h1>Paramètres</h1>
+              <p>Ces règles s’appliquent à tout le centre. Chaque modification est inscrite au journal.</p>
+            </div>
+            <button type="button" class="btn btn-primaire" style="padding: 0 18px" :disabled="envoi" @click="enregistrer()">Enregistrer les paramètres</button>
+          </div>
+          <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+          <template x-if="p">
+            <div class="grille-parametres">
+              <section class="carte carte-pad">
+                <h2>Retards et départs anticipés</h2>
+                <div class="champ">
+                  <label for="seuil-retard">Compté absent à partir de</label>
+                  <div class="champ-ligne"><input id="seuil-retard" type="number" min="1" step="1" x-model.number="p.seuil_retard_minutes"><span>minutes manquées</span></div>
+                  <span class="aide">En dessous, le retard ou le départ est seulement compté en nombre.</span>
+                </div>
+                <div class="champ">
+                  <label for="arrondi">Arrondi du temps manqué (séances de 3 h ou 4 h)</label>
+                  <select id="arrondi" x-model="p.arrondi"><option value="heure_superieure">À l’heure supérieure</option></select>
+                </div>
+                <div class="encadre">Séance de 2 h : au-delà du seuil, toute la séance est comptée.</div>
+              </section>
+              <section class="carte carte-pad">
+                <h2>Alerte d’absentéisme</h2>
+                <div class="champ">
+                  <label for="seuil-alerte">Seuil d’alerte</label>
+                  <div class="champ-ligne"><input id="seuil-alerte" type="number" min="1" step="1" x-model.number="p.seuil_alerte_heures"><span>heures d’absence</span></div>
+                  <span class="aide">Calculé sur le total des heures, justifiées comprises.</span>
+                </div>
+                <div class="champ">
+                  <label for="action">Action prévue</label>
+                  <select id="action" x-model="p.action_seuil"><option value="convocation">Convocation</option></select>
+                </div>
+              </section>
+              <section class="carte carte-pad">
+                <h2>Appel</h2>
+                <div class="champ">
+                  <label for="rappel">Rappel au formateur</label>
+                  <div class="champ-ligne"><input id="rappel" type="number" min="1" step="1" x-model.number="p.delai_rappel_minutes"><span>minutes après le début du cours</span></div>
+                </div>
+                <div class="champ">
+                  <label for="verrou">Verrouillage de l’appel</label>
+                  <div class="champ-ligne"><input id="verrou" type="number" min="1" step="1" x-model.number="p.delai_verrouillage_heures"><span>heures après la séance</span></div>
+                </div>
+                <label class="case"><input type="checkbox" x-model="p.motif_obligatoire_correction">Exiger un motif pour corriger un appel verrouillé</label>
+              </section>
+              <section class="carte carte-pad">
+                <h2>Année scolaire et fermetures</h2>
+                <div class="champ">
+                  <label for="annee">Année active</label>
+                  <select id="annee" x-model="anneeActive">
+                    <template x-if="!annees.length"><option value="">Aucune année : à créer dans « Années, filières et classes »</option></template>
+                    <template x-for="a in annees" :key="a.id"><option :value="a.id" x-text="a.libelle" :selected="a.id === anneeActive"></option></template>
+                  </select>
+                </div>
+                <div class="champ">
+                  <span class="libelle">Jours sans cours</span>
+                  <table class="tableau-simple">
+                    <tbody>
+                      <template x-if="!fermetures.length"><tr><td class="petit-gris">Aucune fermeture enregistrée.</td></tr></template>
+                      <template x-for="f in fermetures" :key="f.id">
+                        <tr style="cursor: pointer" @click="ouvrirFermeture(f)" title="Modifier"><td x-text="f.libelle"></td><td class="date" x-text="F.periode(f.du, f.au)"></td></tr>
+                      </template>
+                    </tbody>
+                  </table>
+                  <button type="button" class="btn btn-secondaire btn-petit" style="align-self: flex-start; margin-top: 4px" @click="ouvrirFermeture()">Ajouter une fermeture</button>
+                </div>
+              </section>
+            </div>
+          </template>
+          <p class="note-bas">Aucune séance n’est générée pendant une fermeture.</p>
+
+          <template x-if="dialogue">
+            <div class="voile" @keydown.escape.window="dialogue = null">
+              <form class="fenetre" role="dialog" aria-modal="true" aria-labelledby="ferm-titre" @submit.prevent="enregistrerFermeture()" novalidate>
+                <h2 id="ferm-titre" x-text="dialogue.id ? 'Modifier la fermeture' : 'Ajouter une fermeture'"></h2>
+                <div class="champ"><label for="f-lib">Libellé</label><input id="f-lib" type="text" placeholder="Tabaski" x-model="dialogue.libelle"></div>
+                <div class="grille-2">
+                  <div class="champ"><label for="f-du">Du</label><input id="f-du" type="date" x-model="dialogue.du"></div>
+                  <div class="champ"><label for="f-au">Au (inclus)</label><input id="f-au" type="date" x-model="dialogue.au"></div>
+                </div>
+                <span class="petit-gris">Pour un seul jour, laissez « Au » vide.</span>
+                <div class="alerte alerte-erreur" role="alert" x-show="erreurDialogue" x-text="erreurDialogue"></div>
+                <div class="alerte alerte-attention" x-show="dialogue.confirmer">Confirmez la suppression : cliquez de nouveau sur « Supprimer ».</div>
+                <div class="boutons" style="justify-content: space-between">
+                  <span><button type="button" class="btn btn-danger" x-show="dialogue.id" :disabled="envoi" @click="supprimerFermeture()">Supprimer</button></span>
+                  <span class="actions"><button type="button" class="btn btn-secondaire" @click="dialogue = null">Annuler</button><button type="submit" class="btn btn-primaire" :disabled="envoi">Enregistrer</button></span>
+                </div>
+              </form>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Modifier mon profil (rôles web, sans maquette) ===== -->
+      <template x-if="$store.app.route === 'profil' && !$store.app.estFormateur">
+        <div x-data="ecranProfil" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page">
+            <div class="titres">
+              <h1>Modifier mon profil</h1>
+              <p>Vos informations servent à vous identifier et à vous connecter.</p>
+            </div>
+          </div>
+          <div class="deux-colonnes">
+            <form class="carte carte-pad col-large" style="flex-basis: 520px; max-width: 720px" @submit.prevent="enregistrer()" novalidate aria-labelledby="pf-titre">
+              <h2 id="pf-titre">Mes informations</h2>
+              <div class="grille-2">
+                <div class="champ"><label for="pf-prenom">Prénom</label><input id="pf-prenom" type="text" autocomplete="given-name" x-model="form.prenom"></div>
+                <div class="champ"><label for="pf-nom">Nom</label><input id="pf-nom" type="text" autocomplete="family-name" x-model="form.nom"></div>
+              </div>
+              <div class="grille-2">
+                <div class="champ"><label for="pf-tel">Téléphone</label><input id="pf-tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 000 00 00" x-model="form.telephone"></div>
+                <div class="champ"><label for="pf-email">E-mail</label><input id="pf-email" type="email" autocomplete="email" autocapitalize="off" x-model="form.email"></div>
+              </div>
+              <div class="encadre">Remplissez au moins le téléphone ou l’e-mail : chacun peut servir d’identifiant de connexion. Le téléphone a 9 chiffres, avec ou sans +221.</div>
+              <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+              <div class="actions">
+                <button type="submit" class="btn btn-primaire" :disabled="envoi || !modifie" x-text="envoi ? 'Enregistrement…' : 'Enregistrer'"></button>
+                <button type="button" class="btn btn-secondaire" x-show="modifie" @click="remplir()">Annuler les changements</button>
+              </div>
+            </form>
+            <div class="col-etroite" style="flex-basis: 300px; display: flex; flex-direction: column; gap: 16px">
+              <section class="carte carte-resume" style="gap: 12px">
+                <div style="display: flex; align-items: center; gap: 12px">
+                  <span class="avatar" style="width: 48px; height: 48px; border-radius: 24px; font-size: 16px" x-text="F.initiales(u)"></span>
+                  <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                    <span style="font-size: 16px; font-weight: 700" x-text="F.nomComplet(u)"></span>
+                    <span><span class="pastille" :class="'role-' + u.role" x-text="F.role(u.role)"></span></span>
+                  </div>
+                </div>
+                <span class="petit-gris">Le rôle est attribué par l’administration et ne se modifie pas ici.</span>
+              </section>
+              <section class="carte" style="padding: 4px 18px">
+                <a href="#/mot-de-passe" class="reglage">Changer mon mot de passe<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#56637B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+                <button type="button" class="reglage deconnexion" @click="$store.app.deconnecter()">Se déconnecter</button>
+              </section>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ===== Profil du formateur (Profil.dc.html) ===== -->
+      <template x-if="$store.app.route === 'profil' && $store.app.estFormateur">
+        <div x-data="ecranProfil" style="display: flex; flex-direction: column; gap: 14px; max-width: 560px; width: 100%">
+          <h1 class="titre-m">Mon profil</h1>
+          <section class="carte-m identite-m">
+            <span class="avatar-m" x-text="F.initiales(u)"></span>
+            <div class="lignes">
+              <span class="n" x-text="F.nomComplet(u)"></span>
+              <span class="s" x-text="sousTitre"></span>
+              <span class="s" x-text="'Identifiant : ' + F.identifiant(u)"></span>
+            </div>
+          </section>
+          <section class="carte-m">
+            <h2>Synchronisation</h2>
+            <template x-if="!enAttente"><div class="sync-ok"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg><span>Tous les appels sont envoyés</span></div></template>
+            <template x-if="enAttente"><div class="sync-attente"><span x-text="enAttente + (enAttente > 1 ? ' appels attendent' : ' appel attend') + ' le réseau'"></span></div></template>
+            <span class="petit-gris" x-text="texteSynchro"></span>
+            <button type="button" class="btn btn-secondaire" :disabled="envoi" @click="synchroniser()">Synchroniser maintenant</button>
+          </section>
+          <section class="carte-m">
+            <h2>Mes classes</h2>
+            <template x-if="!classes.length"><span class="petit-gris">Vos classes apparaîtront ici dès que l’emploi du temps sera saisi.</span></template>
+            <div class="etiquettes-m"><template x-for="c in classes" :key="c"><span x-text="c"></span></template></div>
+          </section>
+          <section class="carte-m liste-reglages">
+            <label class="reglage"><span>Me rappeler si l’appel n’est pas fait</span><input type="checkbox" :checked="u.rappel_appel_actif" @change="basculerRappel($event)"></label>
+            <a href="#/profil/modifier" class="reglage">Modifier mes informations<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#56637B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+            <a href="#/mot-de-passe" class="reglage">Changer mon mot de passe<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#56637B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+            <button type="button" class="reglage deconnexion" @click="$store.app.deconnecter()">Se déconnecter</button>
+          </section>
+        </div>
+      </template>
+
+      <!-- ===== Mes informations (formateur, sans maquette) ===== -->
+      <template x-if="$store.app.route === 'profil/modifier'">
+        <div x-data="ecranProfil" style="display: flex; flex-direction: column; gap: 14px; max-width: 560px; width: 100%">
+          <a href="#/profil" class="lien-retour"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Mon profil</a>
+          <h1 class="titre-m">Mes informations</h1>
+          <form class="carte-m formulaire-m" @submit.prevent="enregistrer('profil')" novalidate>
+            <div class="champ"><label for="fm-prenom">Prénom</label><input id="fm-prenom" type="text" autocomplete="given-name" x-model="form.prenom"></div>
+            <div class="champ"><label for="fm-nom">Nom</label><input id="fm-nom" type="text" autocomplete="family-name" x-model="form.nom"></div>
+            <div class="champ"><label for="fm-tel">Téléphone</label><input id="fm-tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 000 00 00" x-model="form.telephone"></div>
+            <div class="champ"><label for="fm-email">E-mail</label><input id="fm-email" type="email" autocomplete="email" autocapitalize="off" x-model="form.email"></div>
+            <span class="petit-gris">Au moins le téléphone ou l’e-mail : il sert à vous connecter.</span>
+            <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+            <button type="submit" class="btn btn-primaire" :disabled="envoi || !modifie" x-text="envoi ? 'Enregistrement…' : 'Enregistrer'"></button>
+          </form>
+        </div>
+      </template>
+    </main>
+
+    <!-- Barre du bas du formateur, sur téléphone (Profil.dc.html) -->
+    <nav class="barre-bas seulement-mobile" aria-label="Navigation principale" x-show="$store.app.estFormateur">
+      <a href="#/mes-cours" :aria-current="$store.app.route === 'mes-cours' ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>Mes cours</a>
+      <a href="#/mes-apprenants" :aria-current="$store.app.route === 'mes-apprenants' ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"></path></svg>Mes apprenants</a>
+      <a href="#/profil" :aria-current="$store.app.route.indexOf('profil') === 0 ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Profil</a>
+    </nav>
+  </div>
+</template>
+
+<!-- Messages éphémères -->
+<div class="toasts" aria-live="polite">
+  <template x-for="t in $store.app.toasts" :key="t.id"><div class="toast" :class="t.type === 'erreur' ? 'toast-erreur' : ''" x-text="t.texte"></div></template>
+</div>
+
+</body>
+</html>
