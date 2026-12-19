@@ -24,6 +24,9 @@
 <script src="js/ecrans/referentiels.js"></script>
 <script src="js/ecrans/parametres.js"></script>
 <script src="js/ecrans/profil.js"></script>
+<script src="js/vendor/jszip.min.js"></script>
+<script src="js/xlsx-lecture.js"></script>
+<script src="js/ecrans/apprenants.js"></script>
 <script defer src="js/vendor/alpine.min.js"></script>
 </head>
 <body x-data>
@@ -133,6 +136,459 @@
             <h2 x-text="'Cet écran arrive au sprint ' + $store.app.definition.sprint"></h2>
             <p>Le sprint 1 pose le socle : connexion, comptes et rôles, référentiels, paramètres et profil.</p>
           </section>
+        </div>
+      </template>
+
+      <!-- ===== Apprenants d'une classe (ListeApprenants.dc.html) ===== -->
+      <template x-if="$store.app.route === 'apprenants'">
+        <div x-data="ecranApprenants" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page">
+            <div class="titres">
+              <h1>Apprenants</h1>
+              <p x-text="resume || (classes.length ? '' : 'Aucune classe : créez d’abord l’année et ses classes.')"></p>
+            </div>
+            <div class="actions">
+              <template x-if="droits.reinscrire"><a href="#/apprenants/reinscription" class="btn btn-secondaire">Réinscription annuelle</a></template>
+              <template x-if="droits.importer"><a href="#/import-excel" class="btn btn-secondaire">Importer un fichier Excel</a></template>
+              <template x-if="droits.gerer"><a :href="'#/apprenants/nouveau?classe=' + encodeURIComponent(classeId)" class="btn btn-primaire">Ajouter un apprenant</a></template>
+            </div>
+          </div>
+          <div class="barre-filtres">
+            <label for="classe-liste" class="cache-visuel">Classe</label>
+            <select id="classe-liste" x-model="classeId" @change="changerClasse()">
+              <template x-for="c in classes" :key="c.id"><option :value="c.id" x-text="c.libelle" :selected="c.id === classeId"></option></template>
+            </select>
+            <label for="periode-liste" class="cache-visuel">Période</label>
+            <select id="periode-liste" x-model="periode" @change="charger()"><option value="rentree">Depuis la rentrée</option><option value="mois">Ce mois-ci</option></select>
+            <label for="cherche-liste" class="cache-visuel">Rechercher</label>
+            <input id="cherche-liste" type="search" placeholder="Rechercher un apprenant" x-model="recherche">
+            <span class="note-droite" x-show="donnees" x-text="'Trié par heures d’absence · seuil ' + seuil + ' h'"></span>
+          </div>
+          <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+          <div class="barre-selection" x-show="selection.length && droits.supprimer_en_masse">
+            <span x-text="F.pluriel(selection.length, 'apprenant sélectionné', 'apprenants sélectionnés')"></span>
+            <span class="actions">
+              <button type="button" class="btn btn-secondaire btn-petit" @click="selection = []">Annuler</button>
+              <button type="button" class="btn btn-danger btn-petit" @click="confirmer = true">Supprimer définitivement</button>
+            </span>
+          </div>
+          <section class="carte tableau-carte" x-show="donnees">
+            <table class="tableau" style="min-width: 820px">
+              <thead><tr>
+                <th class="case-sel" x-show="droits.supprimer_en_masse"><input type="checkbox" aria-label="Tout sélectionner" :checked="toutSelectionne" @change="basculerTout()" :disabled="!visibles.length"></th>
+                <th>Apprenant</th><th style="width: 260px">Heures d’absence</th><th class="droite">Justifiées</th><th class="droite">Retards</th><th class="droite">Départs</th><th>Statut</th><th></th>
+              </tr></thead>
+              <tbody>
+                <template x-if="donnees && !visibles.length"><tr><td colspan="8" class="gris" x-text="recherche ? 'Aucun apprenant ne correspond à la recherche.' : 'Aucun apprenant dans cette classe.'"></td></tr></template>
+                <template x-for="a in visibles" :key="a.id">
+                  <tr :class="{ 'ligne-sortie': !a.en_cours }">
+                    <td class="case-sel" x-show="droits.supprimer_en_masse"><input type="checkbox" :checked="selection.indexOf(a.id) !== -1" @change="basculer(a.id)" :aria-label="'Sélectionner ' + nom(a)"></td>
+                    <td><a :href="'#/apprenants/fiche?id=' + a.id" class="lien-nom" x-text="nom(a)"></a></td>
+                    <td><div class="barre-heures"><div class="piste"><div class="rempli" :style="{ width: largeur(a), background: couleur(a) }"></div></div><span :class="{ 'rouge': a.statut === 'seuil_depasse' }" x-text="F.heures(a.heures)"></span></div></td>
+                    <td class="droite" x-text="F.heures(a.justifiees)"></td>
+                    <td class="droite" x-text="a.retards"></td>
+                    <td class="droite" x-text="a.departs"></td>
+                    <td>
+                      <template x-if="a.statut === 'seuil_depasse'"><span class="pastille statut-absent">Seuil dépassé</span></template>
+                      <template x-if="!a.en_cours"><span class="pastille pastille-archivee" x-text="sortie(a)"></span></template>
+                    </td>
+                    <td class="droite"><template x-if="droits.gerer && a.en_cours"><a :href="'#/apprenants/modifier?id=' + a.id" style="font-weight: 600">Modifier</a></template></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <p class="pied-tableau" x-show="reste > 0"><span x-text="texteReste"></span> · <a href="#tout" @click.prevent="toutAfficher = true">Afficher tout</a></p>
+          </section>
+          <template x-if="confirmer">
+            <div class="voile" @keydown.escape.window="confirmer = false">
+              <div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-suppr-masse">
+                <h2 id="titre-suppr-masse" x-text="'Supprimer définitivement ' + F.pluriel(selection.length, 'apprenant') + ' ?'"></h2>
+                <p>Leurs absences, justificatifs et inscriptions seront effacés. Pour garder l’historique, utilisez plutôt la sortie de l’établissement. Cette action ne peut pas être annulée.</p>
+                <div class="boutons">
+                  <button type="button" class="btn btn-secondaire" @click="confirmer = false">Annuler</button>
+                  <button type="button" class="btn btn-danger" :disabled="envoi" @click="supprimerSelection()" x-text="envoi ? 'Suppression…' : 'Supprimer définitivement'"></button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Suivi d'un apprenant (FicheApprenant.dc.html) ===== -->
+      <template x-if="$store.app.route === 'apprenants/fiche'">
+        <div x-data="ecranFicheApprenant" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+          <template x-if="f">
+            <div style="display: flex; flex-direction: column; gap: 20px">
+              <p class="fil"><a href="#/apprenants">Apprenants</a> / <template x-if="classeRetour"><span><a :href="'#/apprenants?classe=' + classeRetour.classe_id" x-text="classeRetour.classe"></a> / </span></template><span x-text="nom"></span></p>
+              <div class="entete-page" style="align-items: center">
+                <div style="display: flex; align-items: center; gap: 16px">
+                  <span class="avatar avatar-grand" x-text="initiales"></span>
+                  <div class="titres"><h1 x-text="nom"></h1><p x-text="sousTitre"></p></div>
+                </div>
+                <div class="actions">
+                  <template x-if="f.droits.supprimer"><button type="button" class="btn btn-secondaire btn-rouge" @click="suppression = true">Supprimer définitivement</button></template>
+                  <template x-if="f.droits.gerer && f.classe"><a :href="'#/apprenants/modifier?id=' + a.id" class="btn btn-primaire">Modifier</a></template>
+                </div>
+              </div>
+              <template x-if="f.statut === 'seuil_depasse'">
+                <div role="status" class="bandeau-seuil" x-text="'Seuil d’alerte dépassé : ' + F.heures(f.totaux.heures) + ' pour un seuil de ' + f.seuil + ' h. Convocation à prévoir.'"></div>
+              </template>
+              <div class="grille-stats">
+                <div class="carte stat"><span class="lib">Heures d’absence</span><span class="val" :class="{ rouge: f.statut === 'seuil_depasse' }" x-text="F.heures(f.totaux.heures)"></span></div>
+                <div class="carte stat"><span class="lib">dont justifiées</span><span class="val" x-text="F.heures(f.totaux.justifiees)"></span></div>
+                <div class="carte stat"><span class="lib">Retards</span><span class="val" x-text="f.totaux.retards"></span></div>
+                <div class="carte stat"><span class="lib">Départs anticipés</span><span class="val" x-text="f.totaux.departs"></span></div>
+              </div>
+              <div class="deux-colonnes">
+                <section class="carte carte-pad" style="flex: 2 1 560px; min-width: 0; gap: 12px">
+                  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+                    <h2>Détail séance par séance</h2>
+                    <div class="champ-ligne">
+                      <label for="periode-fiche" style="font-size: 13px; color: var(--texte-2)">Période</label>
+                      <select id="periode-fiche" class="select-petit" x-model="periode" @change="charger()"><option value="rentree">Depuis la rentrée</option><option value="mois">Ce mois-ci</option><option value="semaine">Cette semaine</option></select>
+                    </div>
+                  </div>
+                  <div style="overflow-x: auto">
+                    <table class="tableau" style="min-width: 700px">
+                      <thead><tr><th>Séance</th><th>Module</th><th>Statut</th><th class="droite">Heures</th><th>Justification</th></tr></thead>
+                      <tbody>
+                        <template x-if="!f.seances.length"><tr><td colspan="5" class="gris">Aucune absence, aucun retard ni départ anticipé sur cette période.</td></tr></template>
+                        <template x-for="s in seances" :key="s.presence_id">
+                          <tr>
+                            <td x-text="jour(s)"></td>
+                            <td><span x-text="s.module"></span> <span class="gris" x-show="s.formateurs.length" x-text="'· ' + s.formateurs.join(', ')"></span></td>
+                            <td><span class="pastille" :class="statut(s).classe" x-text="statut(s).texte"></span></td>
+                            <td class="droite" style="font-weight: 600" x-text="F.heures(s.heures)"></td>
+                            <td>
+                              <template x-if="s.justifiee"><span class="pastille statut-present" x-text="'Justifiée' + (s.motif_justification ? ' · ' + s.motif_justification : '')"></span></template>
+                              <template x-if="!s.justifiee && !s.heures"><span class="gris">Compté en nombre</span></template>
+                            </td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </div>
+                  <a href="#plus" x-show="f.seances.length > seances.length" @click.prevent="toutAfficher = true" style="font-size: 14px; font-weight: 600">Voir les séances précédentes</a>
+                </section>
+                <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+                  <section class="carte carte-pad" style="gap: 0">
+                    <h2 style="margin-bottom: 12px">Classes</h2>
+                    <template x-for="c in f.classes" :key="c.inscription_id">
+                      <div class="ligne-liste"><span class="t" x-text="c.classe + ' (' + c.annee + ')'"></span><span class="s" x-text="periodeClasse(c)"></span></div>
+                    </template>
+                  </section>
+                  <section class="carte carte-pad" style="gap: 0">
+                    <h2 style="margin-bottom: 12px">Informations</h2>
+                    <template x-for="i in infos" :key="i[0]">
+                      <div class="ligne-liste ligne-info"><span class="s" x-text="i[0]"></span><span class="t" x-text="i[1]"></span></div>
+                    </template>
+                  </section>
+                  <section class="carte carte-pad" style="gap: 0">
+                    <h2 style="margin-bottom: 12px">Justificatifs</h2>
+                    <template x-if="!f.justificatifs.length"><p class="petit-gris" style="margin: 0">Aucun justificatif.</p></template>
+                    <template x-for="j in f.justificatifs" :key="j.id">
+                      <div class="ligne-liste"><span class="t" x-text="j.motif"></span><span class="s" x-text="F.jourCourt(j.du) + (j.au && j.au !== j.du ? ' → ' + F.jourCourt(j.au) : '') + (j.fichier ? ' · pièce jointe' : '') + (j.saisi_par ? ' · saisi par ' + j.saisi_par : '')"></span></div>
+                    </template>
+                  </section>
+                  <section class="carte carte-pad" style="gap: 0">
+                    <h2 style="margin-bottom: 12px">Historique des modifications</h2>
+                    <template x-if="!f.historique.length"><p class="petit-gris" style="margin: 0">Aucune modification.</p></template>
+                    <template x-for="h in f.historique" :key="h.date + h.action">
+                      <div class="ligne-liste"><span class="t" x-text="libelleAction(h)"></span><span class="s" x-text="F.date(h.date, true) + (h.par ? ' · par ' + h.par : '') + (h.motif ? ' · ' + h.motif : '')"></span></div>
+                    </template>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </template>
+          <template x-if="suppression">
+            <div class="voile" @keydown.escape.window="suppression = false">
+              <div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-suppr-app">
+                <h2 id="titre-suppr-app" x-text="'Supprimer définitivement ' + nom + ' ?'"></h2>
+                <p>Ses absences, justificatifs et inscriptions seront effacés. Pour garder l’historique, utilisez plutôt la sortie de l’établissement. Cette action ne peut pas être annulée.</p>
+                <div class="boutons">
+                  <button type="button" class="btn btn-secondaire" @click="suppression = false">Annuler</button>
+                  <button type="button" class="btn btn-danger" :disabled="envoi" @click="supprimer()" x-text="envoi ? 'Suppression…' : 'Supprimer définitivement'"></button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Ajouter ou modifier un apprenant (FormulaireApprenant.dc.html) ===== -->
+      <template x-if="$store.app.route === 'apprenants/nouveau' || $store.app.route === 'apprenants/modifier'">
+        <div x-data="ecranFormulaireApprenant" style="display: flex; flex-direction: column; gap: 20px">
+          <p class="fil"><a href="#/apprenants">Apprenants</a> / <template x-if="mode === 'modifier' && fiche"><span><a :href="'#/apprenants/fiche?id=' + fiche.apprenant.id" x-text="nom"></a> / Modifier</span></template><template x-if="mode === 'nouveau'"><span>Ajouter</span></template></p>
+          <div class="entete-page">
+            <div class="titres">
+              <h1 x-text="mode === 'nouveau' ? 'Ajouter un apprenant' : 'Modifier l’apprenant'"></h1>
+              <p>Les champs marqués * sont obligatoires. Le même formulaire sert à ajouter un apprenant.</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-secondaire" @click="annuler()">Annuler</button>
+              <button type="button" class="btn btn-primaire" :disabled="envoi || chargement" @click="enregistrer()" x-text="envoi ? 'Enregistrement…' : 'Enregistrer'"></button>
+            </div>
+          </div>
+          <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+          <div class="deux-colonnes" x-show="!chargement">
+            <form aria-label="Informations de l’apprenant" class="carte carte-pad formulaire-apprenant" style="flex: 2 1 520px; min-width: 0; gap: 22px" @submit.prevent="enregistrer()" novalidate>
+              <fieldset>
+                <legend>Identité</legend>
+                <div class="champ"><label for="ap-prenom">Prénom *</label><input id="ap-prenom" type="text" x-model="form.prenom" required></div>
+                <div class="champ"><label for="ap-nom">Nom *</label><input id="ap-nom" type="text" x-model="form.nom" required></div>
+                <div class="champ"><label for="ap-naissance">Date de naissance *</label><input id="ap-naissance" type="text" inputmode="numeric" placeholder="JJ/MM/AAAA" x-model="form.date_naissance" required></div>
+                <div class="champ"><label for="ap-lieu">Lieu de naissance *</label><input id="ap-lieu" type="text" x-model="form.lieu_naissance" required></div>
+                <div class="champ"><label for="ap-matricule">Matricule</label><input id="ap-matricule" type="text" placeholder="Facultatif, unique s’il est rempli" x-model="form.matricule"></div>
+              </fieldset>
+              <fieldset>
+                <legend>Contact</legend>
+                <div class="champ"><label for="ap-tel">Téléphone *</label><input id="ap-tel" type="tel" inputmode="tel" placeholder="77 000 00 00" x-model="form.telephone" required></div>
+                <div class="champ"><label for="ap-email">E-mail</label><input id="ap-email" type="email" placeholder="Facultatif" x-model="form.email"></div>
+                <div class="champ pleine"><label for="ap-adresse">Adresse</label><input id="ap-adresse" type="text" placeholder="Facultatif" x-model="form.adresse"></div>
+              </fieldset>
+              <fieldset>
+                <legend>Tuteur</legend>
+                <div class="champ"><label for="ap-tuteur">Nom du tuteur</label><input id="ap-tuteur" type="text" placeholder="Facultatif" x-model="form.tuteur"></div>
+                <div class="champ"><label for="ap-tel-tuteur">Numéro du tuteur</label><input id="ap-tel-tuteur" type="tel" inputmode="tel" placeholder="Facultatif" x-model="form.telephone_tuteur"></div>
+              </fieldset>
+              <div>
+                <button type="button" class="lien" style="font-weight: 600; font-size: 14px" @click="autresOuvert = !autresOuvert" :aria-expanded="autresOuvert" x-text="autresOuvert ? 'Masquer les autres informations' : 'Autres informations (facultatives) : sexe, parents, insertion…'"></button>
+              </div>
+              <fieldset x-show="autresOuvert">
+                <legend>Autres informations</legend>
+                <div class="champ"><label for="ap-sexe">Sexe</label><input id="ap-sexe" type="text" x-model="form.sexe"></div>
+                <div class="champ"><label for="ap-nat">Nationalité</label><input id="ap-nat" type="text" x-model="form.nationalite"></div>
+                <div class="champ"><label for="ap-commune">Commune</label><input id="ap-commune" type="text" x-model="form.commune"></div>
+                <div class="champ"><label for="ap-sitmat">Situation matrimoniale</label><input id="ap-sitmat" type="text" x-model="form.situation_matrimoniale"></div>
+                <div class="champ"><label for="ap-ppere">Prénom du père</label><input id="ap-ppere" type="text" x-model="form.prenom_pere"></div>
+                <div class="champ"><label for="ap-npere">Nom du père</label><input id="ap-npere" type="text" x-model="form.nom_pere"></div>
+                <div class="champ"><label for="ap-pmere">Prénom de la mère</label><input id="ap-pmere" type="text" x-model="form.prenom_mere"></div>
+                <div class="champ"><label for="ap-nmere">Nom de la mère</label><input id="ap-nmere" type="text" x-model="form.nom_mere"></div>
+                <div class="champ"><label for="ap-insertion">Date d’insertion professionnelle</label><input id="ap-insertion" type="text" placeholder="JJ/MM/AAAA" x-model="form.date_insertion_professionnelle"></div>
+                <div class="champ"><label for="ap-auto">Auto-emploi</label><select id="ap-auto" x-model="form.autoemploi"><option value="">Non renseigné</option><option value="oui">Oui</option><option value="non">Non</option></select></div>
+                <div class="champ"><label for="ap-salarie">Emploi salarié</label><select id="ap-salarie" x-model="form.emploi_salarie"><option value="">Non renseigné</option><option value="oui">Oui</option><option value="non">Non</option></select></div>
+              </fieldset>
+              <button type="submit" class="cache-visuel" tabindex="-1">Enregistrer</button>
+            </form>
+            <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+              <!-- Ajout : classe de l'année active -->
+              <template x-if="mode === 'nouveau'">
+                <section class="carte carte-pad" style="gap: 14px">
+                  <h2 style="font-size: 16px">Classe</h2>
+                  <div class="champ"><label for="ap-classe">Classe *</label>
+                    <select id="ap-classe" x-model="classeId"><option value="">Choisir une classe</option><template x-for="c in classes" :key="c.id"><option :value="c.id" x-text="c.nom" :selected="c.id === classeId"></option></template></select>
+                  </div>
+                  <div class="champ"><label for="ap-entree">Inscrit à partir du</label><input id="ap-entree" type="text" placeholder="JJ/MM/AAAA" x-model="dateEntree"></div>
+                  <span class="petit-gris" x-text="'Seules les classes de l’année active' + (anneeActive ? ' (' + anneeActive + ')' : '') + ' sont proposées.'"></span>
+                </section>
+              </template>
+              <!-- Modification : classe actuelle, changement de classe, sortie -->
+              <template x-if="mode === 'modifier' && fiche && fiche.classe">
+                <section class="carte carte-pad" style="gap: 14px">
+                  <h2 style="font-size: 16px">Classe</h2>
+                  <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600" x-text="fiche.classe.classe"></span><span class="petit-gris" x-text="'Depuis le ' + F.date(fiche.classe.date_entree, true)"></span></div>
+                  <div class="champ"><label for="nouvelle-classe">Changer de classe</label>
+                    <select id="nouvelle-classe" x-model="nouvelleClasse"><option value="">Choisir une classe</option><template x-for="c in autresClasses" :key="c.id"><option :value="c.id" x-text="c.nom"></option></template></select>
+                  </div>
+                  <div class="champ"><label for="effet">À partir du</label><input id="effet" type="text" placeholder="JJ/MM/AAAA" x-model="dateEffet"></div>
+                  <span class="petit-gris">L’historique des absences est conservé.</span>
+                </section>
+              </template>
+              <template x-if="mode === 'modifier' && fiche && fiche.classe">
+                <section class="carte carte-pad carte-danger" style="gap: 14px">
+                  <h2 style="font-size: 16px">Sortie de l’établissement</h2>
+                  <div class="grille-2">
+                    <div class="champ"><label for="date-sortie">Date</label><input id="date-sortie" type="text" placeholder="JJ/MM/AAAA" x-model="sortieDate" @input="confirmerSortie = false"></div>
+                    <div class="champ"><label for="motif-sortie">Motif</label><select id="motif-sortie" x-model="sortieMotif" @change="confirmerSortie = false"><template x-for="m in motifs" :key="m[0]"><option :value="m[0]" x-text="m[1]" :selected="m[0] === sortieMotif"></option></template></select></div>
+                  </div>
+                  <span class="petit-gris" style="line-height: 1.45">À partir de cette date, l’apprenant n’apparaît plus dans les listes d’appel. Ses absences restent dans les états.</span>
+                  <div class="alerte alerte-erreur" role="alert" x-show="erreurSortie" x-text="erreurSortie"></div>
+                  <div class="alerte alerte-attention" x-show="confirmerSortie" x-text="'Confirmez : ' + nom + ' sort le ' + sortieDate + '. Cliquez à nouveau pour enregistrer.'"></div>
+                  <button type="button" class="btn btn-contour-rouge" :disabled="envoi" @click="enregistrerSortie()" x-text="confirmerSortie ? 'Confirmer la sortie' : 'Enregistrer la sortie'"></button>
+                </section>
+              </template>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ===== Import du classeur des apprenants (ImportExcel.dc.html, format réel du CDFP) ===== -->
+      <template x-if="$store.app.route === 'import-excel'">
+        <div x-data="ecranImport" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page"><div class="titres">
+            <h1>Importer des apprenants</h1>
+            <p>Ajoutez une classe entière à partir du classeur des apprenants du centre (un onglet par classe).</p>
+          </div></div>
+          <ol aria-label="Étapes" class="etapes">
+            <li :class="etape > 1 ? 'faite' : 'en-cours'" :aria-current="etape === 1 ? 'step' : null">1 · Fichier choisi</li>
+            <li :class="etape > 2 ? 'faite' : (etape === 2 ? 'en-cours' : '')" :aria-current="etape === 2 ? 'step' : null">2 · Onglet et classe</li>
+            <li :class="etape > 3 ? 'faite' : (etape === 3 ? 'en-cours' : '')" :aria-current="etape === 3 ? 'step' : null">3 · Vérification</li>
+            <li :class="etape === 4 ? 'faite' : ''" :aria-current="etape === 4 ? 'step' : null">4 · Import</li>
+          </ol>
+          <div class="deux-colonnes">
+            <section class="carte carte-pad" style="flex: 1 1 300px; min-width: 0">
+              <h2>Fichier</h2>
+              <template x-if="!fichier">
+                <label class="depot">
+                  <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="choisirFichier($event)" class="cache-visuel" id="fichier-import">
+                  <span class="btn btn-secondaire" x-text="lecture ? 'Lecture…' : 'Choisir le fichier .xlsx'"></span>
+                  <span class="petit-gris">Dans Google Sheets : Fichier › Télécharger › Microsoft Excel (.xlsx).</span>
+                </label>
+              </template>
+              <template x-if="fichier">
+                <div class="fichier-choisi">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M9 13l6 5M15 13l-6 5"></path></svg>
+                  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis" x-text="fichier.nom"></span><span class="petit-gris" x-text="F.pluriel(ongletsApprenants.length, 'onglet de classe', 'onglets de classe')"></span></div>
+                  <label style="font-size: 13px; font-weight: 600; color: var(--bleu); cursor: pointer">Changer<input type="file" accept=".xlsx" class="cache-visuel" @change="choisirFichier($event)"></label>
+                </div>
+              </template>
+              <template x-if="fichier">
+                <div class="champ"><label for="onglet-import">Onglet</label>
+                  <select id="onglet-import" :value="onglet" @change="choisirOnglet($event.target.value)">
+                    <template x-for="o in ongletsApprenants" :key="o.nom"><option :value="o.nom" x-text="o.nom + ' · ' + F.pluriel(o.nombre, 'ligne')" :selected="o.nom === onglet"></option></template>
+                  </select>
+                  <span class="aide" x-show="ongletsAutres.length" x-text="'Ignorés (pas une liste d’apprenants) : ' + ongletsAutres.map(function (o) { return o.nom; }).join(', ')"></span>
+                </div>
+              </template>
+              <template x-if="fichier">
+                <div class="champ"><label for="classe-dest">Classe de destination</label>
+                  <select id="classe-dest" x-model="classeId" @change="analyser()"><option value="">Choisir une classe</option><template x-for="c in classes" :key="c.id"><option :value="c.id" x-text="c.nom" :selected="c.id === classeId"></option></template></select>
+                  <span class="aide" x-text="suggestion && suggestion.id === classeId ? 'Proposée d’après le nom de l’onglet.' : 'Seules les classes de l’année active sont proposées.'"></span>
+                </div>
+              </template>
+              <div class="bloc-champs">
+                <span class="t">Champs obligatoires</span>
+                <span>Prénom, nom, date de naissance, lieu de naissance, téléphone</span>
+                <span class="t">Facultatifs</span>
+                <span>E-mail, adresse, prénom et nom du tuteur, téléphone du tuteur, matricule</span>
+                <span class="t">Ignorés</span>
+                <span>N°, filière, N° WhatsApp, AMIE-FPT</span>
+              </div>
+            </section>
+            <section class="carte carte-pad" style="flex: 3 1 640px; min-width: 0; gap: 14px">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+                <h2>Aperçu avant import</h2>
+                <div class="pilules" x-show="analyse">
+                  <span class="pastille-grande statut-present" x-text="analyse ? F.pluriel(analyse.valides, 'ligne valide', 'lignes valides') : ''"></span>
+                  <span class="pastille-grande statut-absent" x-show="analyse && analyse.erreurs" x-text="analyse ? F.pluriel(analyse.erreurs, 'erreur') : ''"></span>
+                  <span class="pastille-grande statut-retard" x-show="analyse && analyse.doublons" x-text="analyse ? F.pluriel(analyse.doublons, 'doublon') : ''"></span>
+                </div>
+              </div>
+              <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+              <template x-if="!fichier && !erreur"><p class="petit-gris" style="margin: 0">Choisissez le fichier pour voir ses lignes avant de les importer. Rien n’est enregistré avant de cliquer sur « Importer ».</p></template>
+              <template x-if="fichier && !classeId && !erreur"><p class="petit-gris" style="margin: 0">Choisissez la classe de destination.</p></template>
+              <template x-if="analyseEnCours"><p class="petit-gris" style="margin: 0">Vérification…</p></template>
+              <template x-if="resultat">
+                <div class="alerte alerte-ok" role="status"><strong x-text="F.pluriel(resultat.importes, 'apprenant importé', 'apprenants importés') + ' dans ' + resultat.classe.nom + '.'"></strong> <a :href="'#/apprenants?classe=' + resultat.classe.id">Voir la liste</a></div>
+              </template>
+              <template x-if="analyse && !resultat">
+                <div style="display: flex; flex-direction: column; gap: 14px">
+                  <div style="overflow-x: auto">
+                    <table class="tableau tableau-apercu" style="min-width: 760px">
+                      <thead><tr><th>Ligne</th><th>Prénom</th><th>Nom</th><th>Naissance</th><th>Lieu</th><th>Téléphone</th><th>État</th></tr></thead>
+                      <tbody>
+                        <template x-for="l in lignesAffichees" :key="l.ligne">
+                          <tr :class="{ 'ligne-erreur': l.etat === 'erreur', 'ligne-doublon': l.etat === 'doublon' }">
+                            <td class="gris" x-text="l.ligne"></td>
+                            <template x-for="c in ['prenom', 'nom', 'date_naissance', 'lieu_naissance', 'telephone']" :key="c">
+                              <td><span :class="{ 'cellule-erreur': enErreur(l, c) }" x-text="affiche(l, c)"></span></td>
+                            </template>
+                            <td class="etat" :class="l.etat" x-text="l.etat === 'valide' ? 'Valide' : l.message"></td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p class="petit-gris" style="margin: 0"><template x-if="resteValides > 0"><span><span x-text="F.pluriel(resteValides, 'autre ligne valide', 'autres lignes valides')"></span> · <a href="#tout" @click.prevent="toutAfficher = true">Afficher tout</a>. </span></template>Les lignes en erreur et les doublons ne seront pas importés.</p>
+                  <div class="pied-actions">
+                    <button type="button" class="btn btn-secondaire" x-show="analyse.erreurs + analyse.doublons" @click="rapport()">Télécharger le rapport des erreurs</button>
+                    <button type="button" class="btn btn-primaire" :disabled="envoi || !analyse.valides" @click="importer()" x-text="envoi ? 'Import…' : 'Importer les ' + F.pluriel(analyse.valides, 'ligne valide', 'lignes valides')"></button>
+                  </div>
+                </div>
+              </template>
+            </section>
+          </div>
+        </div>
+      </template>
+
+      <!-- ===== Réinscription annuelle (sans maquette, même style) ===== -->
+      <template x-if="$store.app.route === 'apprenants/reinscription'">
+        <div x-data="ecranReinscription" style="display: flex; flex-direction: column; gap: 20px">
+          <p class="fil"><a href="#/apprenants">Apprenants</a> / Réinscription annuelle</p>
+          <div class="entete-page"><div class="titres">
+            <h1>Réinscription annuelle</h1>
+            <p x-text="cible ? 'Vers l’année active ' + cible.libelle + ' · les nouvelles inscriptions commencent le ' + F.date(cible.date_debut, true) + '.' : 'Aucune année scolaire active.'"></p>
+          </div></div>
+          <div class="alerte alerte-ok" role="status" x-show="fait" x-text="fait ? 'Réinscription de ' + fait.classe + ' enregistrée : ' + [fait.compte.passe ? fait.compte.passe + ' passé(s)' : '', fait.compte.redouble ? fait.compte.redouble + ' redoublé(s)' : '', fait.compte.abandon ? fait.compte.abandon + ' abandon(s)' : ''].filter(Boolean).join(', ') + '.' : ''"></div>
+          <template x-if="p && !p.classes_sources.length && !chargement">
+            <section class="carte carte-pad">
+              <h2>Aucune classe à réinscrire</h2>
+              <p class="petit-gris" style="margin: 0; line-height: 1.5">Seules les classes d’une année précédente dont des apprenants sont encore inscrits apparaissent ici. Pour la rentrée suivante : créez la nouvelle année et ses classes dans « Années, filières et classes », activez-la, puis revenez sur cet écran.</p>
+            </section>
+          </template>
+          <template x-if="p && p.classes_sources.length">
+            <div class="deux-colonnes">
+              <section class="carte carte-pad" style="flex: 1 1 280px; min-width: 0">
+                <h2>Classe à clôturer</h2>
+                <div class="champ"><label for="reins-classe" class="cache-visuel">Classe à clôturer</label>
+                  <select id="reins-classe" x-model="classeId" @change="changerClasse()">
+                    <template x-for="c in p.classes_sources" :key="c.id"><option :value="c.id" x-text="c.nom + ' (' + c.annee + ') · ' + c.effectif" :selected="c.id === classeId"></option></template>
+                  </select>
+                  <span class="aide" x-show="anneeSource" x-text="anneeSource ? 'Les inscriptions de cette classe seront closes le ' + F.date(anneeSource.date_fin, true) + ', fin de l’année ' + anneeSource.libelle + '.' : ''"></span>
+                </div>
+                <div class="bloc-champs">
+                  <span class="t">Passé</span><span x-text="p.classe_suggeree_id ? 'Proposé vers ' + nomClasse(p.classe_suggeree_id) + ' (niveau suivant, même filière).' : 'Aucune classe de niveau suivant dans cette filière : choisissez la classe à la main.'"></span>
+                  <span class="t">Redoublé</span><span>Choisissez la classe du même niveau dans la nouvelle année.</span>
+                  <span class="t">Abandon</span><span>L’apprenant n’est pas réinscrit ; il passe en inactif. Son historique reste.</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <span style="font-size: 13px; font-weight: 600">Tout marquer</span>
+                  <div class="pilules"><button type="button" class="pilule" @click="tous('passe')">Passé</button><button type="button" class="pilule" @click="tous('redouble')">Redoublé</button><button type="button" class="pilule" @click="tous('abandon')">Abandon</button></div>
+                </div>
+              </section>
+              <section class="carte carte-pad" style="flex: 3 1 640px; min-width: 0; gap: 14px">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+                  <h2 x-text="source ? source.nom + ' · ' + F.pluriel(p.apprenants.length, 'apprenant') : ''"></h2>
+                  <span class="petit-gris" x-text="resumeCompte"></span>
+                </div>
+                <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+                <div style="overflow-x: auto">
+                  <table class="tableau" style="min-width: 680px">
+                    <thead><tr><th>Apprenant</th><th>Décision</th><th>Classe de destination</th></tr></thead>
+                    <tbody>
+                      <template x-for="a in p.apprenants" :key="a.id">
+                        <tr :class="{ 'ligne-erreur': manque(a) }">
+                          <td><a :href="'#/apprenants/fiche?id=' + a.id" class="lien-nom" x-text="a.prenom + ' ' + a.nom"></a></td>
+                          <td>
+                            <div class="segments" role="radiogroup" :aria-label="'Décision pour ' + a.prenom + ' ' + a.nom">
+                              <button type="button" role="radio" :aria-checked="decisions[a.id].decision === 'passe'" class="seg-passe" @click="choisir(a, 'passe')">Passé</button>
+                              <button type="button" role="radio" :aria-checked="decisions[a.id].decision === 'redouble'" class="seg-redouble" @click="choisir(a, 'redouble')">Redoublé</button>
+                              <button type="button" role="radio" :aria-checked="decisions[a.id].decision === 'abandon'" class="seg-abandon" @click="choisir(a, 'abandon')">Abandon</button>
+                            </div>
+                          </td>
+                          <td>
+                            <template x-if="decisions[a.id].decision !== 'abandon'">
+                              <select class="select-petit" x-model="decisions[a.id].classe_id" :aria-label="'Classe de destination de ' + a.prenom + ' ' + a.nom" @change="confirmer = false">
+                                <option value="">Choisir une classe</option>
+                                <template x-for="c in classesCibles" :key="c.id"><option :value="c.id" x-text="c.nom" :selected="c.id === decisions[a.id].classe_id"></option></template>
+                              </select>
+                            </template>
+                            <template x-if="decisions[a.id].decision === 'abandon'"><span class="gris">Pas de réinscription</span></template>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="alerte alerte-attention" x-show="confirmer" x-text="'Vous allez enregistrer : ' + resumeCompte + '. Les inscriptions de ' + (source ? source.nom : '') + ' seront closes. Cliquez à nouveau pour confirmer.'"></div>
+                <div class="pied-actions">
+                  <button type="button" class="btn btn-primaire" :disabled="envoi || !p.apprenants.length" @click="valider()" x-text="envoi ? 'Enregistrement…' : (confirmer ? 'Confirmer la réinscription' : 'Enregistrer la réinscription')"></button>
+                </div>
+              </section>
+            </div>
+          </template>
         </div>
       </template>
 

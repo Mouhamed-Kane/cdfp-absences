@@ -18,8 +18,13 @@
     'profil/modifier': { roles: ['formateur'], titre: 'Mes informations' },
     'mot-de-passe': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Changer mon mot de passe' },
     'tableau-de-bord': { roles: ['super_admin', 'surveillant'], titre: 'Tableau de bord', sprint: 5 },
-    'apprenants': { roles: ['super_admin', 'surveillant'], titre: 'Apprenants', sprint: 2 },
-    'import-excel': { roles: ['super_admin', 'surveillant'], titre: 'Import Excel', sprint: 2 },
+    // Apprenants (sprint 2). Le chef de travaux y vient pour la suppression définitive et la réinscription.
+    'apprenants': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Apprenants' },
+    'apprenants/fiche': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Suivi de l’apprenant' },
+    'apprenants/nouveau': { roles: ['super_admin', 'surveillant'], titre: 'Ajouter un apprenant' },
+    'apprenants/modifier': { roles: ['super_admin', 'surveillant'], titre: 'Modifier l’apprenant' },
+    'apprenants/reinscription': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Réinscription annuelle' },
+    'import-excel': { roles: ['super_admin', 'surveillant'], titre: 'Import Excel' },
     'emploi-du-temps': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps', sprint: 3 },
     'formateurs': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps par formateur', sprint: 3 },
     'justificatifs': { roles: ['super_admin', 'surveillant'], titre: 'Justificatifs', sprint: 5 },
@@ -41,7 +46,7 @@
     ],
     chef_travaux: [
       ['emploi-du-temps', 'Emploi du temps'], ['referentiels', 'Classes et modules'], ['formateurs', 'Formateurs'],
-      ['suivi-appels', 'Suivi des appels'], ['comptes', 'Comptes et rôles']
+      ['suivi-appels', 'Suivi des appels'], ['apprenants', 'Apprenants'], ['comptes', 'Comptes et rôles']
     ],
     surveillant: [
       ['tableau-de-bord', 'Tableau de bord'], ['apprenants', 'Apprenants'], ['emploi-du-temps', 'Emploi du temps'],
@@ -97,6 +102,36 @@
       if (!p) return '';
       return p.j + ' ' + MOIS[p.m - 1] + (avecAnnee ? ' ' + p.a : '');
     },
+    /** "2026-10-04" -> "04/10/2026" (champs de saisie) */
+    dateSaisie: function (iso) {
+      var p = partiesDate(iso);
+      if (!p) return '';
+      return (p.j < 10 ? '0' : '') + p.j + '/' + (p.m < 10 ? '0' : '') + p.m + '/' + p.a;
+    },
+    /** "2026-11-23" -> "lun. 23 nov." */
+    jourCourt: function (iso) {
+      var p = partiesDate(iso);
+      if (!p) return '';
+      var j = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][new Date(Date.UTC(p.a, p.m - 1, p.j)).getUTCDay()];
+      return j + ' ' + p.j + ' ' + MOIS_COURTS[p.m - 1].replace('.', '');
+    },
+    /** Heures : 4 -> "4 h", 1.5 -> "1 h 30" */
+    heures: function (h) {
+      h = Number(h) || 0;
+      var e = Math.floor(h), m = Math.round((h - e) * 60);
+      return e + ' h' + (m ? ' ' + (m < 10 ? '0' : '') + m : '');
+    },
+    /** "08:00" -> "08h" ; "08:30" -> "08h30" */
+    heure: function (hm) {
+      var m = String(hm || '').match(/^(\d{1,2}):(\d{2})/);
+      return m ? (m[1].length < 2 ? '0' : '') + m[1] + 'h' + (m[2] === '00' ? '' : m[2]) : '';
+    },
+    /** Date du jour à Dakar (UTC+0) au format JJ/MM/AAAA */
+    aujourdhuiSaisie: function () {
+      var d = new Date();
+      return F.dateSaisie(d.toISOString().substr(0, 10));
+    },
+    pluriel: function (n, mot, motPluriel) { return n + ' ' + (n > 1 ? (motPluriel || mot + 's') : mot); },
     /** Période de fermeture : "4 avril" ou "24 déc. → 2 janv." */
     periode: function (du, au) {
       if (!au || du === au) return F.date(du);
@@ -112,6 +147,14 @@
     return h.split('?')[0];
   }
 
+  /** Paramètres de la route : #/apprenants/fiche?id=… -> { id: '…' } */
+  function lireParams() {
+    var h = (location.hash || '').split('?')[1] || '';
+    var p = {};
+    h.split('&').forEach(function (x) { if (!x) return; var kv = x.split('='); p[decodeURIComponent(kv[0])] = decodeURIComponent(kv.slice(1).join('=') || ''); });
+    return p;
+  }
+
   document.addEventListener('alpine:init', function () {
     Alpine.store('app', {
       pret: false,
@@ -120,6 +163,7 @@
       referentiels: null,
       modulesEnseignes: [],
       route: lireRoute(),
+      params: lireParams(),
       enLigne: navigator.onLine !== false,
       menuOuvert: false,
       toasts: [],
@@ -137,12 +181,20 @@
         if (cible === 'referentiels/modules' && this.route === 'referentiels/salles') return true;
         if (this.role === 'chef_travaux' && cible === 'referentiels' && this.route.indexOf('referentiels') === 0) return true;
         if (cible === 'profil' && this.route === 'profil/modifier') return true;
+        if (cible === 'apprenants' && this.route.indexOf('apprenants/') === 0) return true;
         return false;
+      },
+
+      /** Va vers une route avec des paramètres : allerA('apprenants/fiche', { id: x }) */
+      allerA: function (route, params) {
+        var q = Object.keys(params || {}).filter(function (k) { return params[k] !== '' && params[k] !== undefined && params[k] !== null; })
+          .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+        this.aller(route + (q ? '?' + q : ''));
       },
 
       aller: function (route) {
         this.menuOuvert = false;
-        if (lireRoute() === route) this.appliquerRoute();
+        if ((location.hash || '').replace(/^#\/?/, '') === route) this.appliquerRoute();
         else location.hash = '#/' + route;
       },
 
@@ -155,6 +207,7 @@
           r = ACCUEIL[this.role];
           history.replaceState(null, '', '#/' + r);
         }
+        this.params = lireParams();
         this.route = r;
         window.scrollTo(0, 0);
       },
