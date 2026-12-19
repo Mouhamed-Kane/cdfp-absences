@@ -207,10 +207,12 @@
               <div class="champ" x-show="form.role === 'formateur'">
                 <span class="libelle" id="c-modules-l">Modules enseignés</span>
                 <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
-                  <button type="button" aria-labelledby="c-modules-l" :aria-expanded="modulesOuvert" @click="modulesOuvert = !modulesOuvert" x-text="libelleModules"></button>
+                  <button type="button" aria-labelledby="c-modules-l" :aria-expanded="modulesOuvert" @click="ouvrirModules()" x-text="libelleModules"></button>
                   <div class="liste" x-show="modulesOuvert" x-cloak>
                     <template x-if="!modules.length"><p class="petit-gris" style="margin: 8px">Aucun module : ajoutez-les dans « Modules et salles ».</p></template>
-                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="libelleModule(m)"></span></label></template>
+                    <template x-if="modules.length"><select class="filiere-multi" aria-label="Filière des modules" x-model="filiereChoix"><option value="">Choisir une filière</option><template x-for="f in filieresModules" :key="f"><option :value="f" x-text="f + nbChoisis(f)" :selected="f === filiereChoix"></option></template></select></template>
+                    <template x-if="modules.length && !filiereChoix"><p class="petit-gris" style="margin: 8px">Choisissez d’abord la filière.</p></template>
+                    <template x-for="m in modulesFiliere" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="(m.code ? m.code + ' · ' : '') + m.nom"></span></label></template>
                   </div>
                 </div>
               </div>
@@ -238,9 +240,12 @@
               <div class="champ" x-show="form.role === 'formateur'">
                 <span class="libelle" id="m-modules-l">Modules enseignés</span>
                 <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
-                  <button type="button" aria-labelledby="m-modules-l" :aria-expanded="modulesOuvert" @click="modulesOuvert = !modulesOuvert" x-text="libelleModules"></button>
+                  <button type="button" aria-labelledby="m-modules-l" :aria-expanded="modulesOuvert" @click="ouvrirModules()" x-text="libelleModules"></button>
                   <div class="liste" x-show="modulesOuvert" x-cloak>
-                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="libelleModule(m)"></span></label></template>
+                    <template x-if="!modules.length"><p class="petit-gris" style="margin: 8px">Aucun module : ajoutez-les dans « Modules et salles ».</p></template>
+                    <template x-if="modules.length"><select class="filiere-multi" aria-label="Filière des modules" x-model="filiereChoix"><option value="">Choisir une filière</option><template x-for="f in filieresModules" :key="f"><option :value="f" x-text="f + nbChoisis(f)" :selected="f === filiereChoix"></option></template></select></template>
+                    <template x-if="modules.length && !filiereChoix"><p class="petit-gris" style="margin: 8px">Choisissez d’abord la filière.</p></template>
+                    <template x-for="m in modulesFiliere" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="(m.code ? m.code + ' · ' : '') + m.nom"></span></label></template>
                   </div>
                 </div>
               </div>
@@ -391,28 +396,41 @@
                 </section>
               </template>
 
-              <!-- Modules -->
+              <!-- Modules : on choisit d'abord la filière, puis on voit ses modules -->
               <template x-if="onglet === 'modules'">
                 <div style="display: flex; flex-direction: column; gap: 16px">
-                  <div class="champ-ligne" x-show="filieresModules.length > 1">
+                  <div class="champ-ligne" x-show="filieresModules.length">
                     <label for="filiere-modules" style="font-size: 13px; font-weight: 600">Filière</label>
-                    <select id="filiere-modules" x-model="filiereModules" style="height: 40px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 8px; background: #FFFFFF; font-size: 14px">
-                      <option value="">Toutes les filières</option>
+                    <select id="filiere-modules" x-model="filiereModules" @change="memoriserFiliereModules()" style="height: 40px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 8px; background: #FFFFFF; font-size: 14px">
+                      <option value="">Choisir une filière</option>
                       <template x-for="f in filieresModules" :key="f.nom"><option :value="f.nom || '(sans filière)'" x-text="(f.nom || 'Sans filière') + ' (' + f.nombre + ')'" :selected="(f.nom || '(sans filière)') === filiereModules"></option></template>
                     </select>
                   </div>
-                  <section class="carte tableau-carte">
-                    <table class="tableau">
-                      <thead><tr><th>Code</th><th>Module</th><th>Filière</th><th></th></tr></thead>
-                      <tbody>
-                        <template x-if="!modulesAffiches.length"><tr><td colspan="4" class="gris">Aucun module.</td></tr></template>
-                        <template x-for="m in modulesAffiches" :key="m.id">
-                          <tr><td style="font-weight: 600; white-space: nowrap" x-text="m.code || '—'"></td><td x-text="m.nom"></td><td class="gris" x-text="m.filiere || '—'"></td>
-                            <td class="droite"><a href="#modifier" style="font-weight: 600" x-show="droits.modules_salles" @click.prevent="ouvrir('module', m)">Modifier</a></td></tr>
+                  <template x-if="!r.modules.length"><div class="carte vide">Aucun module.</div></template>
+                  <template x-if="r.modules.length && !filiereModules">
+                    <section class="carte carte-pad" style="gap: 12px" aria-label="Choisir une filière">
+                      <p class="petit-gris" style="margin: 0">Choisissez une filière pour voir ses modules.</p>
+                      <div class="grille-filieres">
+                        <template x-for="f in filieresModules" :key="f.nom">
+                          <button type="button" class="choix-filiere" @click="choisirFiliereModules(f.nom || '(sans filière)')"><span x-text="f.nom || 'Sans filière'"></span><span class="petit-gris" x-text="pluriel(f.nombre, 'module')"></span></button>
                         </template>
-                      </tbody>
-                    </table>
-                  </section>
+                      </div>
+                    </section>
+                  </template>
+                  <template x-if="filiereModules">
+                    <section class="carte tableau-carte">
+                      <table class="tableau">
+                        <thead><tr><th>Code</th><th>Module</th><th></th></tr></thead>
+                        <tbody>
+                          <template x-if="!modulesAffiches.length"><tr><td colspan="3" class="gris">Aucun module dans cette filière.</td></tr></template>
+                          <template x-for="m in modulesAffiches" :key="m.id">
+                            <tr><td style="font-weight: 600; white-space: nowrap" x-text="m.code || '—'"></td><td x-text="m.nom"></td>
+                              <td class="droite"><a href="#modifier" style="font-weight: 600" x-show="droits.modules_salles" @click.prevent="ouvrir('module', m)">Modifier</a></td></tr>
+                          </template>
+                        </tbody>
+                      </table>
+                    </section>
+                  </template>
                 </div>
               </template>
 

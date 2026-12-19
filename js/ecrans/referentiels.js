@@ -2,16 +2,20 @@
  * Référentiels (maquette Referentiels.dc.html) : années scolaires, filières et classes, modules, salles.
  * Années : super-admin. Filières, classes, modules, salles : super-admin et chef de travaux.
  */
+function lireFiliereModules() { try { return localStorage.getItem('cdfp.filiereModules') || ''; } catch (e) { return ''; } }
+
 document.addEventListener('alpine:init', function () {
   Alpine.data('ecranReferentiels', function () {
     return {
-      anneeVue: '', dialogue: null, erreur: '', envoi: false, filiereModules: '',
+      anneeVue: '', dialogue: null, erreur: '', envoi: false, filiereModules: lireFiliereModules(),
 
       init: function () {
         var app = Alpine.store('app');
         var self = this;
         this.$watch('$store.app.referentiels', function () { self.choisirAnnee(); });
         this.choisirAnnee();
+        this.$watch('$store.app.referentiels', function () { self.verifierFiliereModules(); });
+        this.verifierFiliereModules();
         if (app.enLigne) app.rafraichir().catch(function () { });
       },
 
@@ -45,9 +49,15 @@ document.addEventListener('alpine:init', function () {
         this.r.modules.forEach(function (m) { var f = m.filiere || ''; vues[f] = (vues[f] || 0) + 1; });
         return Object.keys(vues).sort(function (a, b) { return a.localeCompare(b, 'fr'); }).map(function (f) { return { nom: f, nombre: vues[f] }; });
       },
+      verifierFiliereModules: function () {
+        var f = this.filiereModules;
+        if (f && !this.filieresModules.some(function (x) { return (x.nom || '(sans filière)') === f; })) this.filiereModules = '';
+      },
+      choisirFiliereModules: function (f) { this.filiereModules = f; this.memoriserFiliereModules(); },
+      memoriserFiliereModules: function () { try { localStorage.setItem('cdfp.filiereModules', this.filiereModules || ''); } catch (e) { } },
       get modulesAffiches() {
         var f = this.filiereModules;
-        if (!f) return this.r.modules;
+        if (!f) return [];
         return this.r.modules.filter(function (m) { return (m.filiere || '') === (f === '(sans filière)' ? '' : f); });
       },
 
@@ -79,6 +89,7 @@ document.addEventListener('alpine:init', function () {
         var action = { annee: 'annees.enregistrer', filiere: 'filieres.enregistrer', classe: 'classes.enregistrer', module: 'modules.enregistrer', salle: 'salles.enregistrer' }[d.type];
         this.erreur = ''; this.envoi = true;
         Api.appeler(action, d.vals).then(function () {
+          if (d.type === 'module') self.choisirFiliereModules(d.vals.filiere || '(sans filière)');
           self.dialogue = null;
           app.notifier('Enregistré.');
           return app.rafraichir();
