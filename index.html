@@ -210,7 +210,7 @@
                   <button type="button" aria-labelledby="c-modules-l" :aria-expanded="modulesOuvert" @click="modulesOuvert = !modulesOuvert" x-text="libelleModules"></button>
                   <div class="liste" x-show="modulesOuvert" x-cloak>
                     <template x-if="!modules.length"><p class="petit-gris" style="margin: 8px">Aucun module : ajoutez-les dans « Modules et salles ».</p></template>
-                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="m.nom"></span></label></template>
+                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="libelleModule(m)"></span></label></template>
                   </div>
                 </div>
               </div>
@@ -240,7 +240,7 @@
                 <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
                   <button type="button" aria-labelledby="m-modules-l" :aria-expanded="modulesOuvert" @click="modulesOuvert = !modulesOuvert" x-text="libelleModules"></button>
                   <div class="liste" x-show="modulesOuvert" x-cloak>
-                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="m.nom"></span></label></template>
+                    <template x-for="m in modules" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="libelleModule(m)"></span></label></template>
                   </div>
                 </div>
               </div>
@@ -393,18 +393,27 @@
 
               <!-- Modules -->
               <template x-if="onglet === 'modules'">
-                <section class="carte tableau-carte">
-                  <table class="tableau">
-                    <thead><tr><th>Module</th><th>Code</th><th></th></tr></thead>
-                    <tbody>
-                      <template x-if="!r.modules.length"><tr><td colspan="3" class="gris">Aucun module.</td></tr></template>
-                      <template x-for="m in r.modules" :key="m.id">
-                        <tr><td style="font-weight: 600" x-text="m.nom"></td><td class="gris" x-text="m.code || '—'"></td>
-                          <td class="droite"><a href="#modifier" style="font-weight: 600" x-show="droits.modules_salles" @click.prevent="ouvrir('module', m)">Modifier</a></td></tr>
-                      </template>
-                    </tbody>
-                  </table>
-                </section>
+                <div style="display: flex; flex-direction: column; gap: 16px">
+                  <div class="champ-ligne" x-show="filieresModules.length > 1">
+                    <label for="filiere-modules" style="font-size: 13px; font-weight: 600">Filière</label>
+                    <select id="filiere-modules" x-model="filiereModules" style="height: 40px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 8px; background: #FFFFFF; font-size: 14px">
+                      <option value="">Toutes les filières</option>
+                      <template x-for="f in filieresModules" :key="f.nom"><option :value="f.nom || '(sans filière)'" x-text="(f.nom || 'Sans filière') + ' (' + f.nombre + ')'" :selected="(f.nom || '(sans filière)') === filiereModules"></option></template>
+                    </select>
+                  </div>
+                  <section class="carte tableau-carte">
+                    <table class="tableau">
+                      <thead><tr><th>Code</th><th>Module</th><th>Filière</th><th></th></tr></thead>
+                      <tbody>
+                        <template x-if="!modulesAffiches.length"><tr><td colspan="4" class="gris">Aucun module.</td></tr></template>
+                        <template x-for="m in modulesAffiches" :key="m.id">
+                          <tr><td style="font-weight: 600; white-space: nowrap" x-text="m.code || '—'"></td><td x-text="m.nom"></td><td class="gris" x-text="m.filiere || '—'"></td>
+                            <td class="droite"><a href="#modifier" style="font-weight: 600" x-show="droits.modules_salles" @click.prevent="ouvrir('module', m)">Modifier</a></td></tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </section>
+                </div>
               </template>
 
               <!-- Salles -->
@@ -435,7 +444,10 @@
               </section>
               <section class="carte carte-resume">
                 <h2 x-text="'Modules · ' + r.modules.length"></h2>
-                <div class="liste-etiquettes"><template x-for="m in r.modules" :key="m.id"><span class="etiquette" x-text="m.nom"></span></template></div>
+                <template x-if="!r.modules.length"><span class="petit-gris">Aucun module.</span></template>
+                <template x-for="f in filieresModules" :key="f.nom">
+                  <div class="ligne-annee"><span x-text="f.nom || 'Sans filière'"></span><span class="petit-gris" x-text="pluriel(f.nombre, 'module')"></span></div>
+                </template>
               </section>
               <section class="carte carte-resume">
                 <h2 x-text="'Salles · ' + r.salles.length"></h2>
@@ -480,7 +492,12 @@
                 <template x-if="dialogue.type === 'module'">
                   <div style="display: flex; flex-direction: column; gap: 12px">
                     <div class="champ"><label for="d-mnom">Nom du module</label><input id="d-mnom" type="text" x-model="dialogue.vals.nom"></div>
-                    <div class="champ"><label for="d-mcode">Code (facultatif)</label><input id="d-mcode" type="text" placeholder="EL-507-01-OS1" x-model="dialogue.vals.code"></div>
+                    <div class="grille-2">
+                      <div class="champ"><label for="d-mcode">Code</label><input id="d-mcode" type="text" placeholder="MA506" x-model="dialogue.vals.code"></div>
+                      <div class="champ"><label for="d-mfil">Filière</label><input id="d-mfil" type="text" list="liste-filieres-modules" placeholder="BEP Électricité" x-model="dialogue.vals.filiere"></div>
+                    </div>
+                    <datalist id="liste-filieres-modules"><template x-for="f in filieresModules" :key="f.nom"><option :value="f.nom"></option></template></datalist>
+                    <span class="petit-gris">Le code du référentiel, sans tiret ni espace : MA-506 devient MA506. Un même code peut exister dans deux filières.</span>
                   </div>
                 </template>
                 <template x-if="dialogue.type === 'salle'">
