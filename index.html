@@ -635,7 +635,7 @@
                 <div class="actions">
                   <template x-if="f.droits.supprimer"><button type="button" class="btn btn-secondaire btn-rouge" @click="suppression = true">Supprimer définitivement</button></template>
                   <template x-if="f.droits.gerer && f.classe"><a :href="'#/apprenants/modifier?id=' + a.id" class="btn btn-secondaire">Modifier</a></template>
-                  <template x-if="f.droits.justifier"><button type="button" class="btn btn-secondaire" :disabled="exportEnCours" @click="exporterPdf()" x-text="exportEnCours ? 'Préparation…' : 'Exporter en PDF'"></button></template>
+                  <template x-if="f.droits.exporter"><button type="button" class="btn btn-secondaire" :disabled="exportEnCours" @click="exporterPdf()" x-text="exportEnCours ? 'Préparation…' : 'Exporter en PDF'"></button></template>
                   <template x-if="f.droits.convoquer && f.classe"><button type="button" class="btn btn-secondaire" @click="ouvrirConvocation(a, f.totaux.heures, f.seuil)">Convoquer</button></template>
                   <template x-if="f.droits.justifier && f.classe"><a :href="lienJustificatif" class="btn btn-primaire">Ajouter un justificatif</a></template>
                 </div>

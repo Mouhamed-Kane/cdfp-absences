@@ -17,7 +17,7 @@
     'profil': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Mon profil' },
     'profil/modifier': { roles: ['formateur'], titre: 'Mes informations' },
     'mot-de-passe': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Changer mon mot de passe' },
-    'tableau-de-bord': { roles: ['super_admin', 'surveillant'], titre: 'Tableau de bord' },
+    'tableau-de-bord': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Tableau de bord' },
     // Apprenants (sprint 2). Le chef de travaux y vient pour la suppression définitive et la réinscription.
     'apprenants': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Apprenants' },
     'apprenants/fiche': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Suivi de l’apprenant' },
@@ -30,7 +30,7 @@
     'formateurs': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps par formateur' },
     'emploi-du-temps/import': { roles: ['super_admin', 'chef_travaux'], titre: 'Importer un emploi du temps' },
     'justificatifs': { roles: ['super_admin', 'surveillant'], titre: 'Justificatifs' },
-    'exports': { roles: ['super_admin', 'surveillant'], titre: 'Exports' },
+    'exports': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Exports' },
     'suivi-appels': { roles: ['super_admin', 'chef_travaux'], titre: 'Suivi des appels' },
     'journal': { roles: ['super_admin'], titre: 'Journal des modifications' },
     // Appel (sprint 4) : le chef de travaux et le super-admin font aussi l'appel de leurs propres cours
@@ -50,8 +50,8 @@
       ['referentiels/modules', 'Modules et salles'], ['parametres', 'Paramètres'], ['journal', 'Journal des modifications']
     ],
     chef_travaux: [
-      ['emploi-du-temps', 'Emploi du temps'], ['mes-cours', 'Mes cours'], ['referentiels', 'Classes et modules'], ['formateurs', 'Formateurs'],
-      ['suivi-appels', 'Suivi des appels'], ['apprenants', 'Apprenants'], ['comptes', 'Comptes et rôles']
+      ['tableau-de-bord', 'Tableau de bord'], ['emploi-du-temps', 'Emploi du temps'], ['mes-cours', 'Mes cours'], ['referentiels', 'Classes et modules'], ['formateurs', 'Formateurs'],
+      ['suivi-appels', 'Suivi des appels'], ['exports', 'Exports'], ['apprenants', 'Apprenants'], ['comptes', 'Comptes et rôles']
     ],
     surveillant: [
       ['tableau-de-bord', 'Tableau de bord'], ['apprenants', 'Apprenants'], ['emploi-du-temps', 'Emploi du temps'],
