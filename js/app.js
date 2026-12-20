@@ -17,7 +17,7 @@
     'profil': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Mon profil' },
     'profil/modifier': { roles: ['formateur'], titre: 'Mes informations' },
     'mot-de-passe': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Changer mon mot de passe' },
-    'tableau-de-bord': { roles: ['super_admin', 'surveillant'], titre: 'Tableau de bord', sprint: 5 },
+    'tableau-de-bord': { roles: ['super_admin', 'surveillant'], titre: 'Tableau de bord' },
     // Apprenants (sprint 2). Le chef de travaux y vient pour la suppression définitive et la réinscription.
     'apprenants': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Apprenants' },
     'apprenants/fiche': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Suivi de l’apprenant' },
@@ -29,10 +29,10 @@
     'emploi-du-temps': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps' },
     'formateurs': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps par formateur' },
     'emploi-du-temps/import': { roles: ['super_admin', 'chef_travaux'], titre: 'Importer un emploi du temps' },
-    'justificatifs': { roles: ['super_admin', 'surveillant'], titre: 'Justificatifs', sprint: 5 },
-    'exports': { roles: ['super_admin', 'surveillant'], titre: 'Exports', sprint: 5 },
-    'suivi-appels': { roles: ['super_admin', 'chef_travaux'], titre: 'Suivi des appels', sprint: 5 },
-    'journal': { roles: ['super_admin'], titre: 'Journal des modifications', sprint: 5 },
+    'justificatifs': { roles: ['super_admin', 'surveillant'], titre: 'Justificatifs' },
+    'exports': { roles: ['super_admin', 'surveillant'], titre: 'Exports' },
+    'suivi-appels': { roles: ['super_admin', 'chef_travaux'], titre: 'Suivi des appels' },
+    'journal': { roles: ['super_admin'], titre: 'Journal des modifications' },
     // Appel (sprint 4) : le chef de travaux et le super-admin font aussi l'appel de leurs propres cours
     'mes-cours': { roles: ['formateur', 'chef_travaux', 'super_admin'], titre: 'Mes cours' },
     'appel': { roles: ['formateur', 'chef_travaux', 'super_admin'], titre: 'Faire l’appel' },
@@ -187,8 +187,9 @@
         if (this.role === 'chef_travaux' && cible === 'referentiels' && this.route.indexOf('referentiels') === 0) return true;
         if (cible === 'profil' && this.route === 'profil/modifier') return true;
         if (cible === 'mes-cours' && this.route === 'appel') return true;
-        if (cible === 'emploi-du-temps' && this.route === 'appel-web') return true;
+        if (cible === 'emploi-du-temps' && this.route === 'appel-web' && (this.params || {}).retour !== 'tableau-de-bord') return true;
         if (cible === 'apprenants' && this.route.indexOf('apprenants/') === 0) return true;
+        if (cible === 'tableau-de-bord' && this.route === 'appel-web' && (this.params || {}).retour === 'tableau-de-bord') return true;
         if (cible === 'emploi-du-temps' && (this.route === 'emploi-du-temps/import' || (this.route === 'formateurs' && this.role !== 'chef_travaux'))) return true;
         return false;
       },

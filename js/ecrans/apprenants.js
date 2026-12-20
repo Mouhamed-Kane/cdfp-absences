@@ -11,7 +11,7 @@
   var MOTIFS = [['abandon', 'Abandon'], ['transfert', 'Transfert'], ['fin_formation', 'Fin de formation'], ['autre', 'Autre']];
   var ACTIONS_JOURNAL = {
     apprenant_cree: 'Apprenant ajouté', apprenant_modifie: 'Informations modifiées', changement_classe: 'Changement de classe',
-    sortie: 'Sortie de l’établissement', apprenant_supprime: 'Supprimé', presence_corrigee: 'Appel corrigé', justificatif_ajoute: 'Justificatif ajouté'
+    sortie: 'Sortie de l’établissement', apprenant_supprime: 'Supprimé', presence_corrigee: 'Appel corrigé', justificatif_ajoute: 'Justificatif ajouté', convocation: 'Convocation notée'
   };
 
   function ref() { return Alpine.store('app').referentiels || { annees: [], classes: [], filieres: [] }; }
@@ -134,8 +134,8 @@
     // Suivi d'un apprenant (fiche)
     // =====================================================================
     Alpine.data('ecranFicheApprenant', function () {
-      return {
-        f: null, periode: 'rentree', erreur: '', chargement: true, toutAfficher: false, suppression: false, envoi: false,
+      return Object.assign({
+        f: null, periode: 'rentree', erreur: '', chargement: true, toutAfficher: false, suppression: false, envoi: false, exportEnCours: false,
         init: function () {
           var self = this, app = Alpine.store('app');
           this.$watch('$store.app.params', function () { if (app.route === 'apprenants/fiche') self.charger(); });
@@ -191,8 +191,23 @@
             app.rafraichir().catch(function () { });
             app.allerA('apprenants', { classe: retour ? retour.classe_id : '' });
           }).catch(function (e) { app.notifier(e.message, 'erreur'); self.envoi = false; });
+        },
+        // Sprint 5 : justifier, convoquer, exporter la fiche en PDF, voir une pièce jointe
+        lienJustifier: function (s) { return '#/justificatifs?apprenant=' + encodeURIComponent(this.a.id) + '&du=' + s.date + '&au=' + s.date; },
+        get lienJustificatif() { return '#/justificatifs?apprenant=' + encodeURIComponent(this.a.id); },
+        exporterPdf: function () {
+          var self = this, app = Alpine.store('app');
+          this.exportEnCours = true;
+          Api.appeler('exports.pdf', { type: 'fiche', apprenant_id: this.a.id, periode: this.periode }, { delai: 120000 }).then(function (f) {
+            if (atob(f.contenu.substr(0, 16)).indexOf('%PDF-FAUX') === 0) { app.allerA('exports', { type: 'fiche', apprenant: self.a.id, periode: self.periode }); app.notifier('Démo : le PDF n’est pas produit ici. Voici son aperçu.'); return; }
+            SuiviOutils.telecharger(SuiviOutils.base64VersBlob(f.contenu, f.type), f.nom);
+          }).catch(function (e) { app.notifier(e.message, 'erreur'); }).then(function () { self.exportEnCours = false; });
+        },
+        voirPiece: function (j) {
+          Api.appeler('justificatifs.piece', { id: j.id }, { delai: 120000 }).then(function (f) { SuiviOutils.telecharger(SuiviOutils.base64VersBlob(f.contenu, f.type), f.nom); })
+            .catch(function (e) { Alpine.store('app').notifier(e.message, 'erreur'); });
         }
-      };
+      }, window.SuiviOutils.convocation());
     });
 
     // =====================================================================

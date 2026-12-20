@@ -582,3 +582,59 @@ a.ligne-cours:not(.inerte):hover { border-color: var(--bleu); color: var(--texte
 .tableau-appel .ligne-classe td { font-size: 13px; font-weight: 700; color: var(--bleu); background: var(--fond); }
 .temps-web { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .temps-web select, .temps-web input { height: 36px; padding: 0 8px; border: 1px solid var(--bordure-champ); border-radius: 8px; font: inherit; font-size: 13px; background: #FFFFFF; }
+
+/* ===== Sprint 5 : suivi (tableau de bord, justificatifs, exports, suivi des appels, journal) ===== */
+.champ textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--bordure-champ); border-radius: 10px; background: #FFFFFF; font-size: 14px; color: var(--texte); resize: vertical; }
+.champ textarea:focus { outline: 2px solid var(--bleu-pale); border-color: var(--bleu); }
+.stat .val-sous { font-size: 16px; font-weight: 500; color: var(--texte-2); }
+.stat-alerte { background: #FFF1F0; border: 2px solid var(--danger-vif); padding: 15px 19px; }
+.stat-alerte .lib { font-weight: 600; color: var(--absent-texte); }
+.stat-alerte .val { color: var(--danger); }
+.tete-section { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.actions-ligne { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pastille-cours-c { background: var(--encours-fond); color: var(--encours-texte); }
+.recherche-flottante { position: relative; }
+.champ-recherche { width: 260px; max-width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--bordure-champ); border-radius: 10px; background: #FFFFFF; font-size: 14px; color: var(--texte); }
+.champ-recherche.large { width: 100%; }
+.champ-recherche[readonly] { background: var(--fond); font-weight: 600; }
+.resultats-recherche { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px; background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 10px; box-shadow: 0 10px 30px rgba(14, 26, 51, .14); padding: 6px; display: flex; flex-direction: column; }
+.resultats-recherche a, .resultats-recherche button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: none; border-radius: 8px; background: none; color: var(--texte); text-decoration: none; text-align: left; cursor: pointer; font: inherit; }
+.resultats-recherche a:hover, .resultats-recherche button:hover, .resultats-recherche a:focus, .resultats-recherche button:focus { background: var(--fond); }
+.resultats-recherche .t { font-size: 14px; font-weight: 600; }
+.resultats-recherche .s { font-size: 12px; color: var(--texte-2); }
+.ligne-seuil { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--separateur); }
+.ligne-seuil .qui { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ligne-seuil .heures { font-size: 15px; font-weight: 700; }
+.pastille-convoque { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 8px; background: var(--present-fond); color: var(--present-texte); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.barre-classe { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.barre-classe .ligne { display: flex; justify-content: space-between; gap: 8px; }
+.barre-classe .piste { height: 8px; border-radius: 4px; background: var(--gris-pale); }
+.barre-classe .rempli { height: 8px; border-radius: 4px; background: var(--bleu); }
+.absences-periode { margin: 0; padding: 12px 14px; border: 1px solid var(--bordure); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+.absences-periode legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
+.case-absence { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.case-absence input { width: 20px; height: 20px; accent-color: var(--bleu); flex: none; }
+.case-absence .lib { flex: 1; }
+.case-absence .h { font-weight: 700; }
+.case-absence.deja { color: var(--texte-2); cursor: default; }
+.total-coche { font-size: 13px; font-weight: 600; color: var(--present-texte); }
+.groupe-radios { margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 4px; }
+.groupe-radios legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.groupe-radios label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.groupe-radios input { width: 18px; height: 18px; accent-color: var(--bleu); }
+.groupe-radios.en-ligne { flex-direction: row; flex-wrap: wrap; gap: 4px 20px; }
+.groupe-radios.en-ligne legend { width: 100%; }
+.ligne-export { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--separateur); }
+.ligne-export > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ligne-export .t { font-size: 14px; font-weight: 600; }
+.ligne-export .s { font-size: 12px; color: var(--texte-2); }
+.apercu-document { padding: 0; overflow: hidden; background: #FFFFFF; }
+.apercu-document iframe { display: block; width: 100%; height: 760px; border: 0; }
+.encadre-sans-appel { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: #FFF6F5; border: 1px solid #F4B4AE; }
+.encadre-sans-appel .t { font-size: 14px; font-weight: 600; }
+.encadre-sans-appel .s { font-size: 12px; color: var(--texte-3); }
+.pastille-action { background: var(--bleu-pale); color: var(--bleu-survol); }
+@media (max-width: 760px) {
+  .champ-recherche { width: 100%; }
+  .apercu-document iframe { height: 520px; }
+}

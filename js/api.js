@@ -11,7 +11,7 @@
   function ErreurApi(code, message) { this.code = code; this.message = message; }
   ErreurApi.prototype = Object.create(Error.prototype);
 
-  function envoyer(corps) {
+  function envoyer(corps, delaiMs) {
     // Mode démo local : l'API tourne dans la page avec un faux classeur (dev/serveur-demo.js).
     if (window.CDFP_DEMO) {
       return new Promise(function (ok) { setTimeout(function () { ok(JSON.parse(window.CDFP_DEMO.appeler(corps))); }, 120); });
@@ -19,7 +19,7 @@
     var url = window.CDFP_CONFIG && window.CDFP_CONFIG.API_URL;
     if (!url) return Promise.reject(new ErreurApi('CONFIG', 'L’adresse de l’API n’est pas encore renseignée (js/config.js).'));
     var controle = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var minuteur = setTimeout(function () { if (controle) controle.abort(); }, DELAI_MAX_MS);
+    var minuteur = setTimeout(function () { if (controle) controle.abort(); }, delaiMs || DELAI_MAX_MS);
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -39,10 +39,10 @@
   window.Api = {
     ErreurApi: ErreurApi,
     jeton: '',
-    /** Retourne une promesse des données, ou rejette avec une ErreurApi {code, message}. */
-    appeler: function (action, donnees) {
+    /** Retourne une promesse des données, ou rejette avec une ErreurApi {code, message}. options.delai : délai maximal en ms (envoi de fichiers, PDF). */
+    appeler: function (action, donnees, options) {
       var corps = JSON.stringify({ action: action, token: this.jeton || '', donnees: donnees || {} });
-      return envoyer(corps).then(function (rep) {
+      return envoyer(corps, options && options.delai).then(function (rep) {
         if (!rep || typeof rep !== 'object') throw new ErreurApi('REPONSE', 'Réponse du serveur illisible.');
         if (!rep.ok) {
           var e = new ErreurApi(rep.code || 'ERREUR', rep.erreur || 'Erreur inconnue.');
