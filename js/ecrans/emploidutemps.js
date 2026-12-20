@@ -33,11 +33,21 @@
   function nomFormateur(f) { return [f.prenom, f.nom].filter(Boolean).join(' '); }
   function nomCourt(f) { return (f.prenom ? f.prenom.charAt(0) + '. ' : '') + f.nom; }
 
-  var Donnees = { promesse: null };
-  /** Comptes enseignants, motifs et référentiel des classes, chargés une fois par session. */
+  /**
+   * Comptes enseignants, motifs et référentiel des classes (« aide »), chargés une fois par session.
+   * Les dernières données connues servent tout de suite ; la première semaine demandée rapporte
+   * les données fraîches dans la même réponse (edt.semaine avec avec_donnees).
+   */
+  var Donnees = { promesse: null, valeur: null, frais: false };
+  function recevoirDonnees(d) { Donnees.valeur = d; Donnees.frais = true; Donnees.promesse = Promise.resolve(d); Api.Memoire.ecrire('edt.donnees', {}, d); return d; }
   function donnees(force) {
-    if (!Donnees.promesse || force) Donnees.promesse = Api.appeler('edt.donnees').catch(function (e) { Donnees.promesse = null; throw e; });
+    if (!Donnees.promesse || force) Donnees.promesse = Api.appeler('edt.donnees').then(recevoirDonnees).catch(function (e) { Donnees.promesse = null; throw e; });
     return Donnees.promesse;
+  }
+  /** L'aide déjà là (session ou mémoire du navigateur), ou null. */
+  function donneesConnues() {
+    if (!Donnees.valeur) Donnees.valeur = Api.Memoire.lire('edt.donnees', {});
+    return Donnees.valeur;
   }
 
   function memo(cle, v) { try { if (v === undefined) return localStorage.getItem(cle) || ''; localStorage.setItem(cle, v || ''); } catch (e) { return ''; } }
@@ -79,12 +89,21 @@
           this.form = null; this.seance = null; this.copie = null; this.semaine = null;
           this.id = p.id || memo(vue === 'classe' ? 'cdfp.edtClasse' : 'cdfp.edtFormateur');
           if (p.semaine) this.lundi = lundiDe(p.semaine);
-          donnees().then(function (d) {
-            self.aide = d;
-            if (vue === 'classe' && !classesActives().some(function (c) { return c.id === self.id; })) self.id = (classesActives()[0] || {}).id || '';
-            if (vue === 'formateur' && !d.enseignants.some(function (u) { return u.id === self.id; })) self.id = (d.enseignants[0] || {}).id || '';
-            self.charger();
-          }).catch(function (e) { self.erreur = e.message; });
+          var connu = donneesConnues();
+          if (connu || vue === 'classe') {
+            // une seule demande : la semaine, qui rapporte l'aide si elle n'est pas encore fraîche
+            if (connu) this.aide = connu;
+            this.choisirId();
+            this.charger();
+            return;
+          }
+          // vue formateur, première fois sur ce navigateur : il faut la liste des enseignants avant la semaine
+          donnees().then(function (d) { self.aide = d; self.choisirId(); self.charger(); }).catch(function (e) { self.erreur = e.message; });
+        },
+        choisirId: function () {
+          var self = this;
+          if (this.vue === 'classe' && !classesActives().some(function (c) { return c.id === self.id; })) this.id = (classesActives()[0] || {}).id || '';
+          if (this.vue === 'formateur' && this.aide && !this.aide.enseignants.some(function (u) { return u.id === self.id; })) this.id = (this.aide.enseignants[0] || {}).id || '';
         },
 
         get classes() { return classesActives(); },
@@ -164,10 +183,21 @@
           if (!this.id) { this.semaine = null; return Promise.resolve(); }
           this.chargement = true; this.erreur = '';
           var n = this.requete = (this.requete || 0) + 1; // seule la dernière demande compte
-          return Api.appeler('edt.semaine', { vue: this.vue, id: this.id, lundi: this.lundi }).then(function (s) {
+          var cle = { vue: this.vue, id: this.id, lundi: this.lundi };
+          var envoi = Object.assign({}, cle, Donnees.frais ? {} : { avec_donnees: true });
+          return Api.lire('edt.semaine', envoi, function (s, depuisMemoire) {
+            if (s.aide) {
+              if (!depuisMemoire) { recevoirDonnees(s.aide); self.aide = s.aide; self.choisirIdApres(); }
+              s = Object.assign({}, s); delete s.aide;
+            }
             if (n !== self.requete) return;
-            self.semaine = s; self.lundi = s.lundi;
-          }).catch(function (e) { if (n === self.requete) self.erreur = e.message; }).then(function () { if (n === self.requete) self.chargement = false; });
+            self.semaine = s; self.lundi = s.lundi; self.chargement = false;
+          }, cle).catch(function (e) { if (n === self.requete) self.erreur = e.message; }).then(function () { if (n === self.requete) self.chargement = false; });
+        },
+        /** L'aide fraîche est arrivée : en vue formateur, le formateur choisi peut ne plus exister. */
+        choisirIdApres: function () {
+          var avant = this.id; this.choisirId();
+          if (this.id !== avant) this.charger();
         },
 
         // ---- créneau (vue classe) ----

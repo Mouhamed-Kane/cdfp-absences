@@ -178,6 +178,7 @@
       notifications: [],      // calculées par l'API (notifications.lister)
       notifLues: [],          // identifiants déjà lus, gardés dans ce navigateur
       notifChargees: false,
+      majEnCours: 0,          // dernières données connues affichées, mise à jour en cours
 
       get role() { return this.utilisateur ? this.utilisateur.role : ''; },
       get menu() { return this.utilisateur ? (MENUS[this.utilisateur.role] || []) : []; },
@@ -190,20 +191,23 @@
       lireLocal: function (cle, defaut) { try { var v = localStorage.getItem(cle); return v ? JSON.parse(v) : defaut; } catch (e) { return defaut; } },
       ecrireLocal: function (cle, v) { try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) { /* stockage plein ou interdit */ } },
       /** Charge la liste (au démarrage, puis toutes les 5 minutes). Hors connexion : la dernière liste reçue. */
-      chargerNotifications: function () {
+      chargerNotifications: function (sansReseau) {
         var self = this;
         if (!this.utilisateur) return Promise.resolve();
         this.notifLues = this.lireLocal(this.cleNotif('lues'), []);
         if (!this.notifChargees) this.notifications = this.lireLocal(this.cleNotif('liste'), []);
-        if (!this.enLigne) return Promise.resolve();
-        return Api.appeler('notifications.lister', {}).then(function (d) {
-          self.notifications = d.notifications || [];
-          self.notifChargees = true;
-          var ids = self.notifications.map(function (n) { return n.id; });
-          self.notifLues = self.notifLues.filter(function (id) { return ids.indexOf(id) !== -1; });
-          self.ecrireLocal(self.cleNotif('liste'), self.notifications);
-          self.ecrireLocal(self.cleNotif('lues'), self.notifLues);
-        }).catch(function () { /* on garde la dernière liste */ });
+        if (!this.enLigne || sansReseau) return Promise.resolve();
+        return Api.appeler('notifications.lister', {}).then(function (d) { self.recevoirNotifications(d.notifications); })
+          .catch(function () { /* on garde la dernière liste */ });
+      },
+      /** Liste reçue du serveur (notifications.lister, ou demarrage qui l'apporte dans la même réponse). */
+      recevoirNotifications: function (liste) {
+        this.notifications = liste || [];
+        this.notifChargees = true;
+        var ids = this.notifications.map(function (n) { return n.id; });
+        this.notifLues = this.lireLocal(this.cleNotif('lues'), []).filter(function (id) { return ids.indexOf(id) !== -1; });
+        this.ecrireLocal(this.cleNotif('liste'), this.notifications);
+        this.ecrireLocal(this.cleNotif('lues'), this.notifLues);
       },
       marquerLue: function (id) {
         if (this.notifLues.indexOf(id) === -1) { this.notifLues = this.notifLues.concat([id]); this.ecrireLocal(this.cleNotif('lues'), this.notifLues); }
@@ -278,10 +282,11 @@
 
       ouvrirSession: function (token, utilisateur) {
         Api.jeton = token;
+        Api.Memoire.compte = utilisateur ? utilisateur.id : '';
         this.utilisateur = utilisateur;
         var self = this;
         this.notifications = []; this.notifChargees = false;
-        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); self.synchroniser(); self.chargerNotifications(); self.surveillerNotifications(); });
+        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); self.synchroniser(); self.chargerNotifications(true); self.surveillerNotifications(); });
       },
 
       /** Envoie les appels gardés sur le téléphone (sprint 4). */
@@ -292,8 +297,11 @@
       /** Recharge utilisateur, paramètres et référentiels depuis l'API. */
       rafraichir: function () {
         var self = this;
-        return Api.appeler('demarrage').then(function (d) {
+        // la cloche arrive dans la même réponse : une demande de moins à l'ouverture
+        return Api.appeler('demarrage', { avec_notifications: true }).then(function (d) {
           self.utilisateur = d.utilisateur;
+          Api.Memoire.compte = d.utilisateur ? d.utilisateur.id : '';
+          if (d.notifications) self.recevoirNotifications(d.notifications);
           if (d.parametres) self.parametres = d.parametres;
           if (d.referentiels) self.referentiels = d.referentiels;
           if (d.modules_enseignes) self.modulesEnseignes = d.modules_enseignes;
@@ -309,6 +317,7 @@
       fermerSession: function () {
         this.utilisateur = null; this.parametres = null; this.referentiels = null; this.modulesEnseignes = []; Api.jeton = '';
         this.notifications = []; this.notifLues = []; this.notifChargees = false;
+        Api.Memoire.effacer(); Api.Memoire.compte = '';
         return Hors.effacer('session');
       },
 
@@ -323,6 +332,13 @@
         window.addEventListener('hashchange', function () { self.appliquerRoute(); });
         window.addEventListener('online', function () { self.enLigne = true; if (self.utilisateur) self.chargerNotifications(); });
         window.addEventListener('offline', function () { self.enLigne = false; });
+        Api.surMaj = function (n) { self.majEnCours = n; };
+        var dernierAvis = 0;
+        Api.surDonneesAnciennes = function () {
+          if (Date.now() - dernierAvis < 60000) return;
+          dernierAvis = Date.now();
+          self.notifier(self.enLigne ? 'Le serveur ne répond pas : dernières données connues affichées.' : 'Hors connexion : dernières données connues affichées.');
+        };
         Api.surErreur = function (e) {
           if (e.code === 'SESSION' && self.utilisateur) {
             self.fermerSession().then(function () { self.notifier(e.message, 'erreur'); self.aller('connexion'); });
@@ -334,11 +350,13 @@
         return Hors.lire('session').then(function (s) {
           if (s && s.token) {
             Api.jeton = s.token;
+            Api.Memoire.compte = s.utilisateur ? s.utilisateur.id : '';
             self.utilisateur = s.utilisateur; self.parametres = s.parametres; self.referentiels = s.referentiels; self.modulesEnseignes = s.modulesEnseignes || [];
           }
           self.appliquerRoute();
           self.pret = true;
-          if (s && s.token) { self.synchroniser(); self.chargerNotifications(); self.surveillerNotifications(); }
+          // en ligne, la cloche arrive avec demarrage (rafraichir) ; ici seulement la dernière liste gardée
+          if (s && s.token) { self.synchroniser(); self.chargerNotifications(self.enLigne); self.surveillerNotifications(); }
           if (s && s.token && self.enLigne) {
             return self.rafraichir().then(function () { self.appliquerRoute(); }).catch(function () { /* hors ligne : on garde les données en mémoire */ });
           }

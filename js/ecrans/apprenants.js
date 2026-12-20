@@ -83,9 +83,11 @@
           var self = this;
           if (!this.classeId) { this.donnees = null; return; }
           this.chargement = true; this.erreur = '';
-          return Api.appeler('apprenants.lister', { classe_id: this.classeId, periode: this.periode }).then(function (d) {
-            self.donnees = d; memoriserClasse(self.classeId);
-          }).catch(function (e) { self.erreur = e.message; }).then(function () { self.chargement = false; });
+          var cle = this.classeId + '|' + this.periode; this.cleCharge = cle; // seule la dernière demande compte
+          return Api.lire('apprenants.lister', { classe_id: this.classeId, periode: this.periode }, function (d) {
+            if (self.cleCharge !== cle) return;
+            self.donnees = d; self.chargement = false; memoriserClasse(self.classeId);
+          }).catch(function (e) { if (self.cleCharge === cle) self.erreur = e.message; }).then(function () { if (self.cleCharge === cle) self.chargement = false; });
         },
         get droits() { return this.donnees ? this.donnees.droits : {}; },
         get seuil() { return this.donnees ? this.donnees.seuil : 20; },
@@ -145,8 +147,11 @@
           var self = this, id = (Alpine.store('app').params || {}).id;
           if (!id) { this.erreur = 'Apprenant introuvable.'; this.chargement = false; return; }
           this.chargement = true;
-          return Api.appeler('apprenants.fiche', { id: id, periode: this.periode }).then(function (d) { self.f = d; self.erreur = ''; })
-            .catch(function (e) { self.erreur = e.message; }).then(function () { self.chargement = false; });
+          var cle = id + '|' + this.periode; this.cleCharge = cle;
+          return Api.lire('apprenants.fiche', { id: id, periode: this.periode }, function (d) {
+            if (self.cleCharge !== cle) return;
+            self.f = d; self.erreur = ''; self.chargement = false;
+          }).catch(function (e) { if (self.cleCharge === cle) self.erreur = e.message; }).then(function () { if (self.cleCharge === cle) self.chargement = false; });
         },
         get a() { return this.f ? this.f.apprenant : {}; },
         get nom() { return nomComplet(this.a); },

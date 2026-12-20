@@ -36,9 +36,68 @@
     });
   }
 
+  // ---------- Dernières données connues (affichées tout de suite, puis mises à jour) ----------
+  // Gardées dans ce navigateur, par compte, effacées à la déconnexion. Lectures seulement.
+  var PREFIXE = 'cdfp-memo:';
+  var MAX_ENTREES = 60, MAX_TAILLE = 400000;
+  function cleMemo(action, donnees) { return PREFIXE + (Memoire.compte || '') + ':' + action + ':' + JSON.stringify(donnees || {}); }
+  function indexMemo() { try { return JSON.parse(localStorage.getItem(PREFIXE + 'index') || '[]'); } catch (e) { return []; } }
+  var Memoire = {
+    compte: '',
+    lire: function (action, donnees) {
+      try { var v = localStorage.getItem(cleMemo(action, donnees)); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+    },
+    ecrire: function (action, donnees, valeur) {
+      try {
+        var cle = cleMemo(action, donnees), json = JSON.stringify(valeur);
+        var idx = indexMemo().filter(function (k) { return k !== cle; });
+        if (json.length > MAX_TAILLE) { localStorage.removeItem(cle); localStorage.setItem(PREFIXE + 'index', JSON.stringify(idx)); return; }
+        idx.push(cle);
+        while (idx.length > MAX_ENTREES) localStorage.removeItem(idx.shift());
+        localStorage.setItem(cle, json);
+        localStorage.setItem(PREFIXE + 'index', JSON.stringify(idx));
+      } catch (e) { /* stockage plein ou interdit : sans gravité */ }
+    },
+    /** À la déconnexion : plus rien des données de l'utilisateur dans ce navigateur. */
+    effacer: function () {
+      try {
+        var cles = [];
+        for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(PREFIXE) === 0) cles.push(k); }
+        cles.forEach(function (k) { localStorage.removeItem(k); });
+      } catch (e) { /* rien */ }
+    }
+  };
+
   window.Api = {
     ErreurApi: ErreurApi,
     jeton: '',
+    Memoire: Memoire,
+    /** Nombre de mises à jour en cours après un affichage depuis la mémoire (petit bandeau « Mise à jour… »). */
+    majEnCours: 0,
+    /**
+     * Lecture avec les dernières données connues : surDonnees(d, true) tout de suite si ce navigateur en a,
+     * puis surDonnees(d, false) avec la réponse du serveur. La promesse rend la réponse du serveur.
+     * Si le serveur ne répond pas alors que des données connues sont affichées, la promesse rend null
+     * (l'écran garde ce qu'il montre) au lieu d'échouer.
+     */
+    lire: function (action, donnees, surDonnees, cleMemoire) {
+      // cleMemoire : données qui identifient la réponse en mémoire, si l'envoi contient en plus des options
+      var cle = cleMemoire || donnees;
+      var self = this, connu = Memoire.lire(action, cle);
+      if (connu !== null) { try { surDonnees(connu, true); } catch (e) { connu = null; } }
+      if (connu !== null) { self.majEnCours++; self.signaler(); }
+      return this.appeler(action, donnees).then(function (d) {
+        Memoire.ecrire(action, cle, d);
+        surDonnees(d, false);
+        return d;
+      }, function (e) {
+        if (connu === null || e.code === 'SESSION' || e.code === 'INTERDIT') throw e;
+        if (self.surDonneesAnciennes) self.surDonneesAnciennes(e);
+        return null;
+      }).then(function (r) { if (connu !== null) { self.majEnCours--; self.signaler(); } return r; },
+        function (e) { if (connu !== null) { self.majEnCours--; self.signaler(); } throw e; });
+    },
+    signaler: function () { if (this.surMaj) this.surMaj(this.majEnCours); },
     /** Retourne une promesse des données, ou rejette avec une ErreurApi {code, message}. options.delai : délai maximal en ms (envoi de fichiers, PDF). */
     appeler: function (action, donnees, options) {
       var corps = JSON.stringify({ action: action, token: this.jeton || '', donnees: donnees || {} });

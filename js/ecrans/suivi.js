@@ -114,7 +114,7 @@
         charger: function () {
           var self = this;
           this.chargement = true;
-          return Api.appeler('suivi.tableauDeBord').then(function (d) { self.d = d; self.erreur = ''; })
+          return Api.lire('suivi.tableauDeBord', {}, function (d) { self.d = d; self.erreur = ''; self.chargement = false; })
             .catch(function (e) { self.erreur = e.message; }).then(function () { self.chargement = false; });
         },
         get sousTitre() {
@@ -161,8 +161,12 @@
         init: function () {
           var self = this, p = app().params || {};
           this.du = p.du || aujourdhuiIso(); this.au = p.au || this.du;
-          Api.appeler('suivi.apprenants').then(function (d) {
+          // liste de recherche : dernière liste connue tout de suite ; le choix venu du lien attend la liste fraîche
+          var premiere = true;
+          Api.lire('suivi.apprenants', {}, function (d, depuisMemoire) {
             self.index = d.apprenants;
+            if (depuisMemoire || !premiere) return;
+            premiere = false;
             if (p.apprenant) { var a = d.apprenants.filter(function (x) { return x.id === p.apprenant; })[0]; if (a) self.choisir(a); }
             if (p.modifier) self.ouvrirEdition(p.modifier);
           }).catch(function (e) { self.erreur = e.message; });
@@ -265,7 +269,8 @@
         },
         chargerListe: function () {
           var self = this;
-          Api.appeler('justificatifs.lister', { classe_id: this.classeFiltre }).then(function (d) { self.liste = d.justificatifs; self.erreurListe = ''; })
+          var filtre = this.classeFiltre;
+          Api.lire('justificatifs.lister', { classe_id: filtre }, function (d) { if (self.classeFiltre === filtre) { self.liste = d.justificatifs; self.erreurListe = ''; } })
             .catch(function (e) { self.erreurListe = e.message; });
         },
         couvertes: function (j) { return F.pluriel(j.absences, 'séance') + ' · ' + F.heures(j.heures); },
@@ -291,8 +296,11 @@
           if (p.periode) this.periode = p.periode;
           this.mois = aujourdhuiIso().substr(0, 7);
           this.du = aujourdhuiIso().substr(0, 8) + '01'; this.au = aujourdhuiIso();
-          Api.appeler('suivi.apprenants').then(function (d) {
+          var premiere = true;
+          Api.lire('suivi.apprenants', {}, function (d) {
             self.index = d.apprenants;
+            if (!premiere) return; // l'aperçu est demandé une seule fois (mémoire ou serveur, le premier arrivé)
+            premiere = false;
             if (!self.classeId && self.classes.length) self.classeId = self.classes[0].id;
             if (p.apprenant) { var a = d.apprenants.filter(function (x) { return x.id === p.apprenant; })[0]; if (a) { self.apprenant = a; self.recherche = nomComplet(a) + ' · ' + a.classe; } }
             self.actualiser();
@@ -370,7 +378,7 @@
         },
         chargerRecents: function () {
           var self = this;
-          Api.appeler('exports.recents').then(function (d) { self.recents = d.exports; }).catch(function () { });
+          Api.lire('exports.recents', {}, function (d) { self.recents = d.exports; }).catch(function () { });
         },
         telechargerRecent: function (e) {
           var self = this;
@@ -394,7 +402,8 @@
         charger: function () {
           var self = this;
           this.chargement = true;
-          Api.appeler('suivi.appels', { periode: this.periode }).then(function (d) { self.d = d; self.erreur = ''; })
+          var periode = this.periode;
+          Api.lire('suivi.appels', { periode: periode }, function (d) { if (self.periode === periode) { self.d = d; self.erreur = ''; self.chargement = false; } })
             .catch(function (e) { self.erreur = e.message; }).then(function () { self.chargement = false; });
         },
         seance: seance,
@@ -457,10 +466,15 @@
         charger: function (debut) {
           var self = this, page = debut ? 0 : this.page + 1;
           this.chargement = true;
-          return Api.appeler('journal.lister', this.filtres(page)).then(function (d) {
+          var filtres = this.filtres(page), cle = JSON.stringify(filtres); this.cleCharge = cle;
+          function recevoir(d) {
+            if (self.cleCharge !== cle) return;
             self.lignes = debut ? d.lignes : self.lignes.concat(d.lignes);
-            self.total = d.total; self.page = d.page; self.utilisateurs = d.utilisateurs; self.erreur = '';
-          }).catch(function (e) { self.erreur = e.message; }).then(function () { self.chargement = false; });
+            self.total = d.total; self.page = d.page; self.utilisateurs = d.utilisateurs; self.erreur = ''; self.chargement = false;
+          }
+          // première page : dernières lignes connues tout de suite ; pages suivantes : serveur seulement
+          var envoi = debut ? Api.lire('journal.lister', filtres, recevoir) : Api.appeler('journal.lister', filtres).then(recevoir);
+          return envoi.catch(function (e) { if (self.cleCharge === cle) self.erreur = e.message; }).then(function () { if (self.cleCharge === cle) self.chargement = false; });
         },
         chercherPlusTard: function () { var self = this; clearTimeout(this.minuteur); this.minuteur = setTimeout(function () { self.charger(true); }, 350); },
         quand: function (iso) { return (+iso.substr(8, 2)) + ' ' + ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'][+iso.substr(5, 2) - 1] + (iso.substr(0, 4) !== aujourdhuiIso().substr(0, 4) ? ' ' + iso.substr(0, 4) : '') + ', ' + iso.substr(11, 2) + 'h' + iso.substr(14, 2); },

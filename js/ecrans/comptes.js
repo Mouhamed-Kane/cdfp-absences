@@ -23,7 +23,8 @@ document.addEventListener('alpine:init', function () {
       charger: function () {
         var self = this;
         this.erreurChargement = '';
-        return Api.appeler('comptes.lister').then(function (d) {
+        // dernières données connues tout de suite, puis la réponse du serveur
+        return Api.lire('comptes.lister', {}, function (d) {
           self.comptes = d.comptes; self.peutCreer = d.peut_creer; self.rolesCreables = d.roles_creables || []; self.peutSupprimerEnMasse = d.peut_supprimer_en_masse;
           if (!self.peutCreer && self.panneau === 'nouveau') self.panneau = '';
           self.selection = self.selection.filter(function (id) { return self.comptes.some(function (c) { return c.id === id; }); });
