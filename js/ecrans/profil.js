@@ -9,13 +9,21 @@ document.addEventListener('alpine:init', function () {
   Alpine.data('ecranProfil', function () {
     return {
       form: { prenom: '', nom: '', telephone: '', email: '' }, erreur: '', envoi: false, enAttente: 0, derniereSynchro: '',
+      mesClasses: [], refuses: [], arret: null,
 
       init: function () {
         var self = this;
         this.remplir();
-        Hors.nombreEnAttente().then(function (n) { self.enAttente = n; });
         Hors.lire('derniere_synchro').then(function (d) { self.derniereSynchro = d || ''; });
+        if (window.AppelHorsLigne && Alpine.store('app').estFormateur) {
+          var Ah = window.AppelHorsLigne;
+          var maj = function (etat) { self.enAttente = etat.enAttente; self.refuses = etat.refuses; Hors.lire('derniere_synchro').then(function (d) { self.derniereSynchro = d || ''; }); };
+          this.arret = Ah.Synchro.surChangement(maj);
+          Ah.Synchro.rafraichirEtat();
+          Ah.Cours.mesClasses().then(function (l) { self.mesClasses = l; });
+        }
       },
+      destroy: function () { if (this.arret) this.arret(); },
       get u() { return Alpine.store('app').utilisateur || {}; },
       remplir: function () {
         var u = this.u;
@@ -45,7 +53,7 @@ document.addEventListener('alpine:init', function () {
       },
 
       // ----- Profil du formateur -----
-      get classes() { return []; }, // ses classes viennent de l'emploi du temps (sprint 3-4)
+      get classes() { return this.mesClasses; }, // ses classes : celles de son emploi du temps, gardées sur le téléphone
       basculerRappel: function (ev) {
         var self = this, app = Alpine.store('app'), u = this.u, valeur = ev.target.checked;
         if (!app.enLigne) { ev.target.checked = !valeur; app.notifier('Pas de connexion internet : réessayez quand le réseau revient.', 'erreur'); return; }
@@ -54,16 +62,23 @@ document.addEventListener('alpine:init', function () {
           .then(function () { app.notifier(valeur ? 'Rappel d’appel activé.' : 'Rappel d’appel désactivé.'); })
           .catch(function (e) { ev.target.checked = !valeur; app.notifier(e.message, 'erreur'); });
       },
+      /** Envoie les appels en attente, puis recharge le compte, les paramètres et la semaine (gardés pour le hors ligne). */
       synchroniser: function () {
-        var self = this, app = Alpine.store('app');
-        if (!app.enLigne) { app.notifier('Pas de connexion internet.', 'erreur'); return; }
+        var self = this, app = Alpine.store('app'), Ah = window.AppelHorsLigne;
+        if (!app.enLigne) { app.notifier('Pas de connexion internet : les appels partiront dès le retour du réseau.', 'erreur'); return; }
         this.envoi = true;
-        app.rafraichir().then(function () {
+        (Ah ? Ah.Synchro.envoyerTout(true) : Promise.resolve(0)).then(function () { return app.rafraichir(); }).then(function () {
+          if (!Ah) return;
+          return Ah.Cours.charger(Ah.lundiDe(Ah.maintenantIso().substr(0, 10))).then(function () { return Ah.Cours.mesClasses(); }).then(function (l) { self.mesClasses = l; });
+        }).then(function () {
           self.derniereSynchro = new Date().toISOString();
           return Hors.ecrire('derniere_synchro', self.derniereSynchro);
-        }).then(function () { app.notifier('Synchronisé.'); }, function (e) { app.notifier(e.message, 'erreur'); })
+        }).then(function () {
+          app.notifier(self.enAttente ? 'Synchronisé. ' + self.enAttente + ' appel(s) attendent encore.' : 'Synchronisé : tous les appels sont envoyés.');
+        }, function (e) { app.notifier(e.message, 'erreur'); })
           .then(function () { self.envoi = false; });
       },
+      oublierRefus: function (e) { window.AppelHorsLigne.Synchro.oublier(e.uuid_client); },
       get texteSynchro() {
         var d = this.derniereSynchro;
         var quand = 'pas encore faite';

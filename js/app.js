@@ -33,21 +33,24 @@
     'exports': { roles: ['super_admin', 'surveillant'], titre: 'Exports', sprint: 5 },
     'suivi-appels': { roles: ['super_admin', 'chef_travaux'], titre: 'Suivi des appels', sprint: 5 },
     'journal': { roles: ['super_admin'], titre: 'Journal des modifications', sprint: 5 },
-    'mes-cours': { roles: ['formateur'], titre: 'Mes cours', sprint: 4 },
-    'mes-apprenants': { roles: ['formateur'], titre: 'Mes apprenants', sprint: 4 }
+    // Appel (sprint 4) : le chef de travaux et le super-admin font aussi l'appel de leurs propres cours
+    'mes-cours': { roles: ['formateur', 'chef_travaux', 'super_admin'], titre: 'Mes cours' },
+    'appel': { roles: ['formateur', 'chef_travaux', 'super_admin'], titre: 'Faire l’appel' },
+    'mes-apprenants': { roles: ['formateur'], titre: 'Mes apprenants' },
+    'appel-web': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Appel de la séance' }
   };
 
   /** Menus latéraux, repris des maquettes (validé le 19 déc. : « Années, filières et classes » puis « Modules et salles »). */
   var MENUS = {
     // Maquettes + entrées ajoutées à la demande de Mohamed le 19 déc. (le super-admin peut tout faire)
     super_admin: [
-      ['tableau-de-bord', 'Tableau de bord'], ['apprenants', 'Apprenants'], ['emploi-du-temps', 'Emploi du temps'],
+      ['tableau-de-bord', 'Tableau de bord'], ['apprenants', 'Apprenants'], ['emploi-du-temps', 'Emploi du temps'], ['mes-cours', 'Mes cours'],
       ['import-excel', 'Import Excel'], ['justificatifs', 'Justificatifs'], ['exports', 'Exports'], ['suivi-appels', 'Suivi des appels'],
       ['comptes', 'Comptes et rôles'], ['referentiels', 'Années, filières et classes'],
       ['referentiels/modules', 'Modules et salles'], ['parametres', 'Paramètres'], ['journal', 'Journal des modifications']
     ],
     chef_travaux: [
-      ['emploi-du-temps', 'Emploi du temps'], ['referentiels', 'Classes et modules'], ['formateurs', 'Formateurs'],
+      ['emploi-du-temps', 'Emploi du temps'], ['mes-cours', 'Mes cours'], ['referentiels', 'Classes et modules'], ['formateurs', 'Formateurs'],
       ['suivi-appels', 'Suivi des appels'], ['apprenants', 'Apprenants'], ['comptes', 'Comptes et rôles']
     ],
     surveillant: [
@@ -183,6 +186,8 @@
         if (cible === 'referentiels/modules' && this.route === 'referentiels/salles') return true;
         if (this.role === 'chef_travaux' && cible === 'referentiels' && this.route.indexOf('referentiels') === 0) return true;
         if (cible === 'profil' && this.route === 'profil/modifier') return true;
+        if (cible === 'mes-cours' && this.route === 'appel') return true;
+        if (cible === 'emploi-du-temps' && this.route === 'appel-web') return true;
         if (cible === 'apprenants' && this.route.indexOf('apprenants/') === 0) return true;
         if (cible === 'emploi-du-temps' && (this.route === 'emploi-du-temps/import' || (this.route === 'formateurs' && this.role !== 'chef_travaux'))) return true;
         return false;
@@ -231,7 +236,12 @@
         Api.jeton = token;
         this.utilisateur = utilisateur;
         var self = this;
-        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); });
+        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); self.synchroniser(); });
+      },
+
+      /** Envoie les appels gardés sur le téléphone (sprint 4). */
+      synchroniser: function () {
+        if (window.AppelHorsLigne && this.utilisateur) window.AppelHorsLigne.Synchro.demarrer();
       },
 
       /** Recharge utilisateur, paramètres et référentiels depuis l'API. */
@@ -282,6 +292,7 @@
           }
           self.appliquerRoute();
           self.pret = true;
+          if (s && s.token) self.synchroniser();
           if (s && s.token && self.enLigne) {
             return self.rafraichir().then(function () { self.appliquerRoute(); }).catch(function () { /* hors ligne : on garde les données en mémoire */ });
           }

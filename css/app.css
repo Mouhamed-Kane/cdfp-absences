@@ -446,3 +446,139 @@ label.reglage { min-height: 56px; cursor: pointer; }
 .ligne-compte { display: flex; flex-direction: column; padding: 8px 0; border-top: 1px solid var(--separateur); font-size: 14px; }
 @media (max-width: 700px) { .nav-semaine { margin-left: 0; } .grille-3 { grid-template-columns: 1fr 1fr; } }
 .tableau .code-mdp { display: inline-block; padding: 4px 10px; font-size: 15px; }
+
+/* ===================== Appel (sprint 4 : MesCours, Semaine, Appel, MesApprenants, AppelWeb) ===================== */
+.ecran-m { display: flex; flex-direction: column; gap: 12px; max-width: 560px; width: 100%; }
+.entete-m { display: flex; flex-direction: column; gap: 4px; }
+.sous-m { margin: 0; font-size: 14px; color: var(--texte-2); }
+.titre-section-m { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
+.titre-section-m h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texte-2); }
+.titre-section-m a { font-size: 13px; font-weight: 600; }
+.bandeau-rappel { padding: 14px 16px; background: #FFF4E0; border: 1px solid #F0C98A; border-radius: 14px; display: flex; gap: 12px; align-items: flex-start; }
+.bandeau-rappel svg { flex: none; }
+.bandeau-rappel > div { display: flex; flex-direction: column; gap: 4px; }
+.bandeau-rappel .t { font-size: 14px; font-weight: 700; color: #6B3A00; }
+.bandeau-rappel .d { font-size: 13px; line-height: 1.4; color: #6B3A00; }
+.bandeau-rappel a { font-size: 14px; font-weight: 600; color: #6B3A00; }
+.bandeau-refus { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.liste-cours-m { display: flex; flex-direction: column; gap: 12px; }
+.carte-cours { background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.carte-cours.carte-en_cours, .carte-cours.carte-non_fait { border: 2px solid var(--bleu); padding: 13px 15px; }
+.carte-cours .ligne-haut { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.carte-cours .horaire { font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.carte-cours h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.etiquettes-cours { display: flex; flex-wrap: wrap; gap: 6px; }
+.etiquettes-cours span { padding: 4px 10px; border-radius: 8px; background: var(--gris-pale); font-size: 13px; font-weight: 500; }
+.info-cours { font-size: 13px; color: var(--texte-2); }
+.info-cours.info-erreur { color: var(--danger); font-weight: 500; }
+.info-cours.info-modif { color: var(--retard-texte); }
+.btn-appel { margin-top: 4px; height: 48px; border-radius: 12px; font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center; }
+.lien-modifier { align-self: flex-start; min-height: 32px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; }
+.pastille-cours { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--gris-pale); color: var(--texte-3); }
+.etat-fait { background: var(--present-fond); color: var(--present-texte); }
+.etat-en_cours { background: var(--encours-fond); color: var(--encours-texte); }
+.etat-non_fait, .etat-attente { background: var(--retard-fond); color: var(--retard-texte); }
+.etat-refuse { background: var(--absent-fond); color: var(--absent-texte); }
+.bascule-m { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; background: #E6ECF5; border-radius: 12px; }
+.bascule-m a { height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--texte-3); text-decoration: none; }
+.bascule-m a[aria-current=page] { background: #FFFFFF; font-weight: 600; color: var(--texte); }
+.nav-semaine-m { display: flex; align-items: center; justify-content: space-between; }
+.nav-semaine-m button { width: 44px; height: 44px; border: none; border-radius: 22px; background: transparent; font-family: inherit; font-size: 22px; color: var(--texte); cursor: pointer; }
+.nav-semaine-m button:hover { background: #FFFFFF; }
+.nav-semaine-m span { font-size: 14px; font-weight: 600; text-align: center; }
+.jour-m { display: flex; flex-direction: column; gap: 6px; }
+.jour-m h2 { margin: 6px 4px 2px; font-size: 13px; font-weight: 700; color: var(--texte-3); }
+.jour-m h2.aujourdhui { color: var(--bleu); }
+.ligne-cours { background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; color: var(--texte); text-decoration: none; }
+.ligne-cours.actif { border: 2px solid var(--bleu); padding: 9px 13px; }
+.ligne-cours.inerte { cursor: default; }
+.ligne-cours.ferme { font-size: 13px; color: var(--texte-2); background: var(--gris-pale); }
+.ligne-cours .h { width: 52px; flex: none; display: flex; flex-direction: column; font-size: 13px; font-weight: 600; color: var(--texte-2); }
+.ligne-cours .m { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ligne-cours .m .t { font-size: 14px; font-weight: 600; }
+.ligne-cours .m .s { font-size: 12px; color: var(--texte-2); }
+.ligne-cours .pastille-cours { padding: 3px 8px; }
+a.ligne-cours:not(.inerte):hover { border-color: var(--bleu); color: var(--texte); }
+
+/* Faire l'appel (téléphone) */
+.ecran-appel { display: flex; flex-direction: column; max-width: 560px; width: 100%; background: var(--fond); }
+.entete-appel { display: flex; align-items: center; gap: 8px; padding: 12px 16px 8px; background: #FFFFFF; border-bottom: 1px solid var(--bordure); }
+.entete-appel .btn-icone { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; color: var(--texte); flex: none; }
+.titres-appel { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.titres-appel h1 { margin: 0; font-size: 18px; font-weight: 700; }
+.titres-appel span { font-size: 13px; color: var(--texte-2); }
+.corps-appel { display: flex; flex-direction: column; padding-bottom: 12px; }
+.corps-appel > .alerte { margin: 10px 16px 0; }
+.compteurs-appel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 16px 0; }
+.compteurs-appel > div, .compteurs-web > div { background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.compteurs-appel .v, .compteurs-web .v { font-size: 20px; font-weight: 700; }
+.compteurs-appel .l, .compteurs-web .l { font-size: 11.5px; color: var(--texte-2); }
+.v-present { color: #15803D; } .v-absent { color: #B42318; } .v-retard { color: #9A4A00; } .v-depart { color: #5B2FA0; }
+.aide-appel { margin: 10px 16px 4px; font-size: 12px; line-height: 1.45; color: var(--texte-2); }
+.titre-classe { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 16px 6px; }
+.titre-classe h2 { margin: 0; font-size: 14px; font-weight: 700; color: var(--bleu); }
+.titre-classe span { font-size: 12px; color: var(--texte-2); }
+.liste-appel { margin: 0 12px; background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 14px; overflow: hidden; }
+.ligne-appel + .ligne-appel { border-top: 1px solid var(--separateur); }
+.ligne-appel .haut { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; }
+.nom-appel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nom-appel > span:first-child { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.nom-appel .note { font-size: 12px; font-weight: 500; }
+.note-absent { color: #B42318; } .note-retard { color: #9A4A00; } .note-depart { color: #5B2FA0; }
+.boutons-pard { display: flex; gap: 4px; flex: none; }
+.pard { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--bordure-champ); background: #FFFFFF; color: var(--texte-2); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.pard[disabled] { cursor: default; opacity: .75; }
+.pard.on-present { background: #15803D; border-color: #15803D; color: #FFFFFF; }
+.pard.on-absent { background: #C0261C; border-color: #C0261C; color: #FFFFFF; }
+.pard.on-retard { background: #B45309; border-color: #B45309; color: #FFFFFF; }
+.pard.on-depart_anticipe { background: #6D3FB5; border-color: #6D3FB5; color: #FFFFFF; }
+.delais { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.delais .lib { font-size: 12px; font-weight: 600; color: var(--texte-3); }
+.grille-delais { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.grille-delais button { height: 44px; border-radius: 10px; border: none; background: var(--gris-pale); color: var(--texte); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.grille-delais button.on { background: var(--bleu); color: #FFFFFF; }
+.champ-heure { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--texte-3); }
+.champ-heure input { height: 44px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 10px; font: inherit; font-size: 16px; color: var(--texte); background: #FFFFFF; }
+.delais .regle { font-size: 12px; color: #B42318; }
+.pied-appel { position: sticky; bottom: 0; z-index: 20; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); background: #FFFFFF; border-top: 1px solid var(--bordure); }
+.statut-envoi { padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+.statut-ok { background: var(--present-fond); color: var(--present-texte); }
+.statut-attente { background: var(--retard-fond); color: var(--retard-texte); }
+.statut-erreur { background: var(--absent-fond); color: var(--absent-texte); }
+.btn-valider { width: 100%; height: 52px; border-radius: 12px; font-size: 16px; font-weight: 600; }
+@media (max-width: 1023px) {
+  .vue-appel .contenu { padding: 0; gap: 0; }
+  .vue-appel .ecran-appel { max-width: none; min-height: 100vh; min-height: 100dvh; }
+}
+@media (min-width: 1024px) {
+  .ecran-appel { border: 1px solid var(--bordure); border-radius: 14px; overflow: hidden; }
+}
+
+/* Mes apprenants */
+.pilules-m { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.pilules-m .pilule { flex: none; height: 40px; }
+.pilule[aria-pressed=true] { border-color: var(--bleu); background: var(--bleu); color: #FFFFFF; font-weight: 600; }
+.liste-ma { gap: 0; padding: 4px 16px; }
+.ligne-ma { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
+.ligne-ma + .ligne-ma { border-top: 1px solid var(--separateur); }
+.ligne-ma .haut { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ligne-ma .n { font-size: 15px; font-weight: 600; }
+.ligne-ma .h { font-size: 15px; font-weight: 700; }
+.ligne-ma .h-seuil_depasse { color: #B42318; }
+.ligne-ma .h-a_surveiller { color: #9A4A00; }
+.barre-ma { height: 6px; border-radius: 3px; background: var(--gris-pale); overflow: hidden; }
+.barre-ma > div { height: 100%; border-radius: 3px; background: var(--bleu); }
+.barre-ma .b-seuil_depasse { background: #C0261C; }
+.barre-ma .b-a_surveiller { background: var(--attention-vif); }
+.ligne-ma .bas { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--texte-2); }
+
+/* Appel de remplacement (ordinateur) */
+.encadre-motif { padding: 14px 16px; border-radius: 12px; background: var(--retard-fond); color: var(--retard-texte); display: flex; flex-direction: column; gap: 12px; font-size: 14px; font-weight: 500; }
+.encadre-motif .champ label { color: var(--texte-3); }
+.compteurs-web { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)); gap: 10px; }
+.defile-x { overflow-x: auto; }
+.tableau-appel td.centre, .tableau-appel th.centre { text-align: center; }
+.tableau-appel input[type=radio] { width: 20px; height: 20px; accent-color: var(--bleu); }
+.tableau-appel .ligne-classe td { font-size: 13px; font-weight: 700; color: var(--bleu); background: var(--fond); }
+.temps-web { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.temps-web select, .temps-web input { height: 36px; padding: 0 8px; border: 1px solid var(--bordure-champ); border-radius: 8px; font: inherit; font-size: 13px; background: #FFFFFF; }

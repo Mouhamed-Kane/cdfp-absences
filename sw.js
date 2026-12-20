@@ -3,11 +3,11 @@
  * Les appels à l'API (script.google.com) ne passent jamais par le cache.
  * Changer VERSION à chaque mise en ligne pour que les téléphones récupèrent la nouvelle interface.
  */
-var VERSION = 'cdfp-v0.3.0';
+var VERSION = 'cdfp-v0.4.0';
 var FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/config.js', 'js/offline.js', 'js/api.js', 'js/calcul.js', 'js/calcul-tests.js', 'js/app.js', 'tests.html',
-  'js/ecrans/connexion.js', 'js/ecrans/motdepasse.js', 'js/ecrans/comptes.js', 'js/ecrans/referentiels.js', 'js/ecrans/parametres.js', 'js/ecrans/profil.js', 'js/ecrans/apprenants.js', 'js/xlsx-lecture.js', 'js/edt-word.js', 'js/ecrans/emploidutemps.js',
+  'js/config.js', 'js/offline.js', 'js/api.js', 'js/calcul.js', 'js/calcul-tests.js', 'js/app.js', 'js/appel.js', 'tests.html',
+  'js/ecrans/connexion.js', 'js/ecrans/motdepasse.js', 'js/ecrans/comptes.js', 'js/ecrans/referentiels.js', 'js/ecrans/parametres.js', 'js/ecrans/profil.js', 'js/ecrans/apprenants.js', 'js/xlsx-lecture.js', 'js/edt-word.js', 'js/ecrans/emploidutemps.js', 'js/ecrans/appel.js',
   'js/vendor/alpine.min.js', 'js/vendor/jszip.min.js',
   'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2', 'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2',
   'images/logo-cdfp.png', 'images/favicon.png', 'images/icone-192.png', 'images/icone-512.png', 'images/apple-touch-icon.png'

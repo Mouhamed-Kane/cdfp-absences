@@ -2,7 +2,7 @@
  * api.js — appels à l'API Apps Script.
  * Un seul point d'entrée : POST { action, token, donnees } en text/plain (pas de requête CORS préalable).
  * Réponse { ok, donnees } ou { ok:false, code, erreur }. Toute erreur devient une ErreurApi.
- * (La file d'attente des appels et les nouveaux essais arrivent avec l'écran d'appel, sprint 4.)
+ * La file d'attente des appels et les nouveaux essais sont dans js/appel.js (sprint 4).
  */
 (function () {
   'use strict';

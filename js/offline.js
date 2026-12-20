@@ -1,6 +1,6 @@
 /*
  * offline.js — stockage local (IndexedDB) : session, dernières données reçues,
- * et plus tard (sprint 4) emploi du temps de la semaine, listes des classes et file des appels.
+ * séances de la semaine avec les listes des classes (sprint 4), et file des appels à envoyer.
  * Si IndexedDB n'est pas disponible, repli sur localStorage.
  */
 (function () {
@@ -53,9 +53,26 @@
     effacer: function (cle) {
       return operation('cles', 'readwrite', function (s) { return s.delete(cle); }).catch(function () { return repli.effacer(cle); });
     },
-    /** Nombre d'appels en attente d'envoi (file remplie au sprint 4). */
+    /** Nombre d'appels en attente d'envoi (sans compter ceux que le serveur a refusés). */
     nombreEnAttente: function () {
-      return operation('file_envois', 'readonly', function (s) { return s.count(); }).then(function (n) { return n || 0; }, function () { return 0; });
+      return this.envois().then(function (l) { return l.filter(function (e) { return e.etat !== 'refuse'; }).length; });
+    },
+
+    // ---------- File des appels à envoyer (clé : uuid_client) ----------
+    envois: function () {
+      return operation('file_envois', 'readonly', function (s) { return s.getAll(); }).then(function (l) { return l || []; }, function () {
+        return repli.lire('file_envois').then(function (o) { return Object.keys(o || {}).map(function (k) { return o[k]; }); });
+      });
+    },
+    mettreEnvoi: function (envoi) {
+      return operation('file_envois', 'readwrite', function (s) { return s.put(envoi); }).catch(function () {
+        return repli.lire('file_envois').then(function (o) { o = o || {}; o[envoi.uuid_client] = envoi; return repli.ecrire('file_envois', o); });
+      });
+    },
+    retirerEnvoi: function (uuid) {
+      return operation('file_envois', 'readwrite', function (s) { return s.delete(uuid); }).catch(function () {
+        return repli.lire('file_envois').then(function (o) { o = o || {}; delete o[uuid]; return repli.ecrire('file_envois', o); });
+      });
     }
   };
 })();

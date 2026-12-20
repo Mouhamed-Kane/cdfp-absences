@@ -18,6 +18,7 @@
 <script src="js/api.js"></script>
 <script src="js/calcul.js"></script>
 <script src="js/app.js"></script>
+<script src="js/appel.js"></script>
 <script src="js/ecrans/connexion.js"></script>
 <script src="js/ecrans/motdepasse.js"></script>
 <script src="js/ecrans/comptes.js"></script>
@@ -29,6 +30,7 @@
 <script src="js/ecrans/apprenants.js"></script>
 <script src="js/edt-word.js"></script>
 <script src="js/ecrans/emploidutemps.js"></script>
+<script src="js/ecrans/appel.js"></script>
 <script defer src="js/vendor/alpine.min.js"></script>
 </head>
 <body x-data>
@@ -104,7 +106,7 @@
 
 <!-- ===================== Application connectée ===================== -->
 <template x-if="$store.app.pret && $store.app.utilisateur && $store.app.definition && $store.app.route !== 'mot-de-passe'">
-  <div class="web" :class="{ 'vue-formateur': $store.app.estFormateur, 'avec-barre-bas': $store.app.estFormateur }">
+  <div class="web" :class="{ 'vue-formateur': $store.app.estFormateur, 'avec-barre-bas': $store.app.estFormateur && $store.app.route !== 'appel', 'vue-appel': $store.app.route === 'appel' }">
 
     <!-- Menu latéral (tous les rôles ; le formateur l'a sur grand écran) -->
     <aside class="menu-lateral" :class="{ ouvert: $store.app.menuOuvert, 'seulement-large': $store.app.estFormateur }">
@@ -653,7 +655,7 @@
                       <template x-for="h in heures" :key="h"><div class="gs-ligne" :class="{ 'gs-midi': h === '12h' || h === '13h' }"></div></template>
                       <template x-if="j.fermeture"><div class="gs-ferme"><span x-text="'Fermé · ' + j.fermeture"></span></div></template>
                       <template x-for="c in coursDuJour(j.date)" :key="(c.seance_id || c.creneau_id) + c.date">
-                        <button type="button" class="cours" :class="[genre(c), peutModifier ? '' : 'lecture']" :style="style(c)" @click="ouvrirCours(c)" :aria-label="libelleCours(c)" :tabindex="peutModifier ? 0 : -1">
+                        <button type="button" class="cours" :class="[genre(c), ouvrable(c) ? '' : 'lecture']" :style="style(c)" @click="ouvrirCours(c)" :aria-label="libelleCours(c)" :tabindex="ouvrable(c) ? 0 : -1">
                           <span class="c1" x-text="ligne1(c)"></span>
                           <span class="c2" x-text="ligne2(c)"></span>
                           <span class="c3" x-show="ligne3(c)" x-text="ligne3(c)"></span>
@@ -678,6 +680,9 @@
                 <h2 x-text="form.id ? 'Modifier le créneau' : 'Nouveau créneau'"></h2>
                 <template x-if="form.id && form.cours">
                   <p class="petit-gris" style="margin: 0">Change toutes les semaines de la période. Pour une seule semaine : <button type="button" class="lien" @click="ouvrirSeance(form.cours)" x-text="'modifier seulement la séance du ' + F.date(form.cours.date)"></button>.</p>
+                </template>
+                <template x-if="form.id && form.cours && form.cours.date <= new Date().toISOString().substr(0, 10) && form.cours.statut !== 'non_tenue'">
+                  <p class="petit-gris" style="margin: 0"><button type="button" class="lien" @click="ouvrirAppel(form.cours)" x-text="(form.cours.appel_fait ? 'Voir l’appel du ' : 'Appel du ') + F.date(form.cours.date)"></button></p>
                 </template>
                 <div class="grille-3">
                   <div class="champ"><label for="cr-jour">Jour</label>
@@ -749,7 +754,6 @@
                   <div><span>À venir</span><strong x-text="semaine.charge.a_venir"></strong></div>
                   <div><span>Non tenues</span><strong x-text="semaine.charge.non_tenues"></strong></div>
                 </div>
-                <p class="petit-gris" style="margin: 0">L’appel arrive au sprint 4 : les appels faits s’afficheront ici.</p>
               </section>
             </template>
           </div>
@@ -1562,6 +1566,273 @@
         </div>
       </template>
 
+      <!-- ===================== Appel (sprint 4) ===================== -->
+
+      <!-- ===== Mes cours : aujourd'hui (MesCours.dc.html) et semaine (Semaine.dc.html) ===== -->
+      <template x-if="$store.app.route === 'mes-cours'">
+        <div x-data="ecranMesCours" class="ecran-m">
+          <template x-if="vue === 'jour'">
+            <div class="ecran-m">
+              <div class="entete-m">
+                <h1 class="titre-m" x-text="bonjour"></h1>
+                <p class="sous-m" x-text="sousTitre"></p>
+              </div>
+              <template x-for="c in rappels" :key="'r' + c.cle">
+                <div class="bandeau-rappel" role="status">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+                  <div>
+                    <span class="t">Appel non fait</span>
+                    <span class="d" x-text="dateCourte(c.date) + ', ' + horaire(c) + ' · ' + nomsClasses(c)"></span>
+                    <a :href="lienAppel(c)">Faire l’appel avant le verrouillage</a>
+                  </div>
+                </div>
+              </template>
+              <template x-for="e in refuses" :key="e.uuid_client">
+                <div class="alerte alerte-erreur bandeau-refus" role="alert">
+                  <strong>Appel refusé par le serveur</strong><span x-text="resultatRefus(e)"></span>
+                  <button type="button" class="lien" @click="oublier(e)">Compris, retirer</button>
+                </div>
+              </template>
+              <template x-if="enAttente"><div class="alerte alerte-attention" role="status" x-text="F.pluriel(enAttente, 'appel gardé', 'appels gardés') + ' sur le téléphone : ' + (enAttente > 1 ? 'ils partiront' : 'il partira') + ' dès le retour du réseau.'"></div></template>
+              <div class="titre-section-m"><h2>Aujourd’hui</h2><a href="#/mes-cours?vue=semaine">Voir la semaine</a></div>
+              <template x-if="erreur"><div class="alerte alerte-erreur" role="alert" x-text="erreur"></div></template>
+              <template x-if="chargement && !courante"><p class="petit-gris" style="margin: 0">Chargement de vos cours…</p></template>
+              <template x-if="courante && !coursDuJour.length"><div class="carte-m"><span class="petit-gris">Aucun cours prévu aujourd’hui. Vos prochains cours sont dans « Voir la semaine ».</span></div></template>
+              <div class="liste-cours-m">
+                <template x-for="c in coursDuJour" :key="c.cle">
+                  <article class="carte-cours" :class="'carte-' + etat(c).cle">
+                    <div class="ligne-haut">
+                      <span class="horaire" x-text="horaireCarte(c)"></span>
+                      <span class="pastille-cours" :class="'etat-' + etat(c).cle">
+                        <template x-if="etat(c).cle === 'fait'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></template>
+                        <span x-text="etat(c).libelle"></span>
+                      </span>
+                    </div>
+                    <h3 x-text="c.module.nom"></h3>
+                    <div class="etiquettes-cours"><template x-for="k in c.classes" :key="k.id"><span x-text="k.nom"></span></template></div>
+                    <template x-if="infoCarte(c)"><span class="info-cours" :class="{ 'info-erreur': etat(c).cle === 'refuse' }" x-text="infoCarte(c)"></span></template>
+                    <template x-if="noteModif(c)"><span class="info-cours info-modif" x-text="noteModif(c)"></span></template>
+                    <template x-if="etat(c).appel"><a :href="lienAppel(c)" class="btn btn-primaire btn-appel">Faire l’appel</a></template>
+                    <template x-if="!etat(c).appel && etat(c).modifiable"><a :href="lienAppel(c)" class="lien-modifier">Modifier l’appel</a></template>
+                  </article>
+                </template>
+              </div>
+            </div>
+          </template>
+
+          <template x-if="vue === 'semaine'">
+            <div class="ecran-m">
+              <h1 class="titre-m">Mes cours</h1>
+              <div class="bascule-m">
+                <a href="#/mes-cours">Aujourd’hui</a>
+                <a :href="'#/mes-cours?vue=semaine'" aria-current="page">Semaine</a>
+              </div>
+              <div class="nav-semaine-m">
+                <button type="button" aria-label="Semaine précédente" @click="changerSemaine(-1)">‹</button>
+                <span x-text="titreSemaine || 'Semaine'"></span>
+                <button type="button" aria-label="Semaine suivante" @click="changerSemaine(1)">›</button>
+              </div>
+              <template x-if="erreur"><div class="alerte alerte-erreur" role="alert" x-text="erreur"></div></template>
+              <template x-if="chargement && !semaine"><p class="petit-gris" style="margin: 0">Chargement…</p></template>
+              <template x-if="semaine && !jours.length && !chargement"><div class="carte-m"><span class="petit-gris">Aucun cours cette semaine.</span></div></template>
+              <template x-for="j in jours" :key="j.date">
+                <div class="jour-m">
+                  <h2 :class="{ aujourdhui: j.aujourdhui }" x-text="j.titre"></h2>
+                  <template x-if="j.fermeture"><div class="ligne-cours ferme" x-text="'Centre fermé · ' + j.fermeture"></div></template>
+                  <template x-for="c in j.cours" :key="c.cle">
+                    <a class="ligne-cours" :class="{ actif: etat(c).cle === 'en_cours' || etat(c).cle === 'non_fait', inerte: !cliquable(c) }" :href="cliquable(c) ? lienAppel(c) : null" :aria-disabled="cliquable(c) ? null : 'true'">
+                      <span class="h"><span x-text="F.heure(c.heure_debut)"></span><span x-text="F.heure(c.heure_fin)"></span></span>
+                      <span class="m"><span class="t" x-text="ligneSemaine(c)"></span><span class="s" x-text="sousLigneSemaine(c)"></span></span>
+                      <template x-if="pastilleSemaine(c, j.aujourdhui)"><span class="pastille-cours" :class="'etat-' + pastilleSemaine(c, j.aujourdhui).cle" x-text="pastilleSemaine(c, j.aujourdhui).texte"></span></template>
+                    </a>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Faire l'appel (Appel.dc.html) ===== -->
+      <template x-if="$store.app.route === 'appel'">
+        <div x-data="ecranAppel" class="ecran-appel">
+          <header class="entete-appel">
+            <a href="#/mes-cours" class="btn-icone" aria-label="Retour à mes cours"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+            <div class="titres-appel"><h1 x-text="titre"></h1><span x-text="sousTitre"></span></div>
+          </header>
+          <template x-if="chargement && !cours"><p class="petit-gris" style="margin: 16px">Chargement de la liste…</p></template>
+          <template x-if="!cours && erreur"><div class="alerte alerte-erreur" role="alert" style="margin: 16px" x-text="erreur"></div></template>
+          <template x-if="cours">
+            <div class="corps-appel">
+              <div class="compteurs-appel">
+                <div><span class="v v-present" x-text="compteur.presents"></span><span class="l">Présents</span></div>
+                <div><span class="v v-absent" x-text="compteur.absents"></span><span class="l">Absents</span></div>
+                <div><span class="v v-retard" x-text="compteur.retards"></span><span class="l">Retards</span></div>
+                <div><span class="v v-depart" x-text="compteur.departs"></span><span class="l">Départs</span></div>
+              </div>
+              <template x-if="!modifiable && mode.message"><div class="alerte alerte-info" role="status" x-text="mode.message"></div></template>
+              <template x-if="cours.appel && !envoi"><p class="aide-appel" x-text="'Appel fait par ' + cours.appel.fait_par + (cours.appel.fait_le ? ' le ' + EcranAppelOutils.quand(cours.appel.fait_le) : '') + '.'"></p></template>
+              <p class="aide-appel">Tous présents par défaut. P présent · A absent · R retard · D départ anticipé</p>
+              <template x-for="k in cours.classes" :key="k.id">
+                <section class="groupe-appel">
+                  <div class="titre-classe"><h2 x-text="k.nom"></h2><span x-text="F.pluriel(k.apprenants.length, 'apprenant')"></span></div>
+                  <div class="liste-appel">
+                    <template x-if="!k.apprenants.length"><p class="petit-gris" style="padding: 12px 14px; margin: 0">Aucun apprenant inscrit dans cette classe.</p></template>
+                    <template x-for="a in k.apprenants" :key="a.id">
+                      <div class="ligne-appel">
+                        <div class="haut">
+                          <div class="nom-appel">
+                            <span x-text="nom(a)"></span>
+                            <template x-if="note(a.id)"><span class="note" :class="'note-' + note(a.id).genre" x-text="note(a.id).texte"></span></template>
+                          </div>
+                          <div class="boutons-pard" role="group" :aria-label="'Statut de ' + nom(a)">
+                            <template x-for="b in CODES" :key="b.code">
+                              <button type="button" class="pard" :class="marque(a.id).statut === b.statut ? 'on-' + b.statut : ''" :aria-label="b.libelle" :aria-pressed="marque(a.id).statut === b.statut ? 'true' : 'false'" :disabled="!modifiable" @click="choisir(a.id, b.statut)" x-text="b.code"></button>
+                            </template>
+                          </div>
+                        </div>
+                        <template x-if="marque(a.id).statut === 'retard' || marque(a.id).statut === 'depart_anticipe'">
+                          <div class="delais">
+                            <span class="lib" x-text="marque(a.id).statut === 'retard' ? 'Retard de :' : 'Part avant la fin de :'"></span>
+                            <div class="grille-delais">
+                              <template x-for="dl in DELAIS" :key="dl.v">
+                                <button type="button" :class="{ on: delaiChoisi(a.id) === dl.v }" :aria-pressed="delaiChoisi(a.id) === dl.v ? 'true' : 'false'" :disabled="!modifiable" @click="choisirDelai(a.id, dl.v)" x-text="dl.libelle"></button>
+                              </template>
+                            </div>
+                            <template x-if="heureDemandee(a.id)">
+                              <label class="champ-heure"><span x-text="libelleHeure(a.id)"></span><input type="time" :value="marque(a.id).heure" :min="cours.heure_debut" :max="cours.heure_fin" :disabled="!modifiable" @change="choisirHeure(a.id, $event.target.value)"></label>
+                            </template>
+                            <template x-if="regle(a.id)"><span class="regle" x-text="regle(a.id)"></span></template>
+                          </div>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </section>
+              </template>
+            </div>
+          </template>
+          <div class="pied-appel" x-show="cours">
+            <template x-if="messageResultat"><div role="status" class="statut-envoi" :class="'statut-' + messageResultat.genre" x-text="messageResultat.texte"></div></template>
+            <template x-if="cours && erreur"><div class="alerte alerte-erreur" role="alert" x-text="erreur"></div></template>
+            <button type="button" class="btn btn-primaire btn-valider" :disabled="!modifiable || envoiEnCours" @click="valider()" x-text="envoiEnCours ? 'Envoi…' : 'Valider l’appel · ' + F.pluriel(compteur.total, 'apprenant')"></button>
+          </div>
+        </div>
+      </template>
+
+      <!-- ===== Mes apprenants (MesApprenants.dc.html) ===== -->
+      <template x-if="$store.app.route === 'mes-apprenants'">
+        <div x-data="ecranMesApprenants" class="ecran-m">
+          <div class="entete-m">
+            <h1 class="titre-m">Mes apprenants</h1>
+            <p class="sous-m">Heures d’absence depuis la rentrée</p>
+          </div>
+          <template x-if="erreur"><div class="alerte alerte-erreur" role="alert" x-text="erreur"></div></template>
+          <template x-if="chargement && !donnees"><p class="petit-gris" style="margin: 0">Chargement…</p></template>
+          <template x-if="!chargement && !donnees && horsLigne"><div class="alerte alerte-info">Pas de connexion : la liste s’affichera au retour du réseau.</div></template>
+          <template x-if="donnees && !donnees.classes.length"><div class="carte-m"><span class="petit-gris">Vos classes apparaîtront ici dès que votre emploi du temps sera saisi.</span></div></template>
+          <template x-if="donnees && donnees.classes.length">
+            <div class="ecran-m">
+              <div class="pilules-m" role="group" aria-label="Classe">
+                <template x-for="c in donnees.classes" :key="c.id"><button type="button" class="pilule" :aria-pressed="c.id === classeId ? 'true' : 'false'" @click="classeId = c.id" x-text="c.nom"></button></template>
+              </div>
+              <div class="champ"><label for="recherche-ma" class="cache-visuel">Rechercher un apprenant</label><input id="recherche-ma" type="search" placeholder="Rechercher un apprenant" x-model="recherche"></div>
+              <p class="petit-gris" style="margin: 0" x-text="'Trié par heures d’absence · seuil d’alerte : ' + F.heures(seuil)"></p>
+              <div class="carte-m liste-ma">
+                <template x-if="!liste.length"><span class="petit-gris" x-text="recherche ? 'Aucun apprenant ne correspond.' : 'Aucun apprenant inscrit.'"></span></template>
+                <template x-for="a in liste" :key="a.id">
+                  <div class="ligne-ma">
+                    <div class="haut"><span class="n" x-text="nom(a)"></span><span class="h" :class="'h-' + (a.statut || 'ok')" x-text="F.heures(a.heures)"></span></div>
+                    <div class="barre-ma"><div :class="'b-' + (a.statut || 'ok')" :style="'width: ' + largeur(a)"></div></div>
+                    <div class="bas">
+                      <span x-text="detail(a)"></span>
+                      <template x-if="a.statut === 'seuil_depasse'"><span class="pastille statut-absent">Seuil dépassé</span></template>
+                      <template x-if="a.statut === 'a_surveiller'"><span class="pastille statut-retard">À surveiller</span></template>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Appel de remplacement / correction (AppelWeb.dc.html) ===== -->
+      <template x-if="$store.app.route === 'appel-web'">
+        <div x-data="ecranAppelWeb" style="display: flex; flex-direction: column; gap: 20px">
+          <p class="fil"><a href="#/emploi-du-temps">Emploi du temps</a> / <span x-text="titre"></span></p>
+          <div class="entete-page"><div class="titres"><h1 x-text="titre"></h1><p x-text="sousTitre"></p></div></div>
+          <template x-if="chargement"><p class="petit-gris" style="margin: 0">Chargement…</p></template>
+          <template x-if="!cours && erreur"><div class="alerte alerte-erreur" role="alert" x-text="erreur"></div></template>
+          <template x-if="cours">
+            <div style="display: flex; flex-direction: column; gap: 16px">
+              <template x-if="droits.mode === 'lecture'"><div class="alerte alerte-info" role="status" x-text="droits.message"></div></template>
+              <template x-if="infoAppel || infoVerrou"><p class="petit-gris" style="margin: 0" x-text="[infoAppel, infoVerrou].filter(Boolean).join(' ')"></p></template>
+              <template x-if="droits.motif === 'remplacement'">
+                <div class="encadre-motif">
+                  <span>Vous faites l’appel à la place du formateur. Votre nom et le motif seront inscrits au journal.</span>
+                  <div class="grille-2">
+                    <div class="champ"><label for="motif-remplacement">Motif</label>
+                      <select id="motif-remplacement" x-model="motifRemplacement"><template x-for="m in cours.motifs_remplacement" :key="m.cle"><option :value="m.cle" x-text="m.libelle" :selected="m.cle === motifRemplacement"></option></template></select></div>
+                    <div class="champ" x-show="motifRemplacement === 'autre'"><label for="commentaire-remplacement">Précisez le motif</label><input id="commentaire-remplacement" type="text" x-model="commentaire"></div>
+                  </div>
+                </div>
+              </template>
+              <template x-if="droits.motif === 'correction'">
+                <div class="encadre-motif">
+                  <span x-text="droits.verrouille ? 'L’appel est verrouillé : votre correction et son motif seront inscrits au journal.' : 'Vous corrigez l’appel d’un formateur : votre correction et son motif seront inscrits au journal.'"></span>
+                  <div class="champ"><label for="motif-correction">Motif de la correction</label><input id="motif-correction" type="text" placeholder="Ex. certificat apporté, erreur de saisie" x-model="motif"></div>
+                </div>
+              </template>
+              <div class="compteurs-web">
+                <div><span class="v v-present" x-text="compteur.presents"></span><span class="l">Présents</span></div>
+                <div><span class="v v-absent" x-text="compteur.absents"></span><span class="l" x-text="compteur.absents > 1 ? 'Absents' : 'Absent'"></span></div>
+                <div><span class="v v-retard" x-text="compteur.retards"></span><span class="l" x-text="compteur.retards > 1 ? 'Retards' : 'Retard'"></span></div>
+                <div><span class="v v-depart" x-text="compteur.departs"></span><span class="l" x-text="compteur.departs > 1 ? 'Départs' : 'Départ'"></span></div>
+              </div>
+              <section class="carte carte-pad" style="gap: 12px">
+                <div class="defile-x">
+                  <table class="tableau tableau-appel">
+                    <thead><tr><th x-text="'Apprenant · ' + compteur.total"></th><th class="centre">Présent</th><th class="centre">Absent</th><th class="centre">Retard</th><th class="centre">Départ</th><th>Temps manqué</th></tr></thead>
+                    <template x-for="k in cours.classes" :key="k.id">
+                      <tbody>
+                        <template x-if="cours.classes.length > 1"><tr class="ligne-classe"><td colspan="6" x-text="k.nom + ' · ' + F.pluriel(k.apprenants.length, 'apprenant')"></td></tr></template>
+                        <template x-for="a in k.apprenants" :key="a.id">
+                          <tr>
+                            <td style="font-weight: 600" x-text="nom(a)"></td>
+                            <template x-for="st in [['present', 'présent'], ['absent', 'absent'], ['retard', 'en retard'], ['depart_anticipe', 'parti avant la fin']]" :key="st[0]">
+                              <td class="centre"><input type="radio" :name="'p-' + a.id" :checked="statut(a.id) === st[0]" :disabled="!modifiable" @change="choisir(a.id, st[0])" :aria-label="nom(a) + ' ' + st[1]"></td>
+                            </template>
+                            <td>
+                              <div class="temps-web">
+                                <template x-if="statut(a.id) === 'retard' || statut(a.id) === 'depart_anticipe'">
+                                  <select :aria-label="(statut(a.id) === 'retard' ? 'Retard de ' : 'Départ de ') + nom(a)" :disabled="!modifiable" @change="choisirDelai(a.id, $event.target.value)">
+                                    <template x-for="dl in DELAIS" :key="dl.v"><option :value="dl.v" :selected="delaiChoisi(a.id) === dl.v" x-text="dl.v === 60 ? '1 h ou plus' : dl.libelle"></option></template>
+                                  </select>
+                                </template>
+                                <template x-if="heureDemandee(a.id)">
+                                  <input type="time" :aria-label="(statut(a.id) === 'retard' ? 'Heure d’arrivée de ' : 'Heure de départ de ') + nom(a)" :value="(marques[a.id] || {}).heure" :min="cours.heure_debut" :max="cours.heure_fin" :disabled="!modifiable" @change="choisirHeure(a.id, $event.target.value)">
+                                </template>
+                                <span class="petit-gris" x-text="tempsManque(a.id)"></span>
+                              </div>
+                            </td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </template>
+                  </table>
+                </div>
+                <template x-if="erreur"><div class="alerte alerte-erreur" role="alert" x-text="erreur"></div></template>
+                <div class="pied-actions">
+                  <button type="button" class="btn btn-secondaire" @click="retour()">Annuler</button>
+                  <button type="button" class="btn btn-primaire" x-show="modifiable" :disabled="envoi" @click="valider()" x-text="envoi ? 'Enregistrement…' : 'Valider l’appel · ' + F.pluriel(compteur.total, 'apprenant')"></button>
+                </div>
+              </section>
+            </div>
+          </template>
+        </div>
+      </template>
+
       <!-- ===== Profil du formateur (Profil.dc.html) ===== -->
       <template x-if="$store.app.route === 'profil' && $store.app.estFormateur">
         <div x-data="ecranProfil" style="display: flex; flex-direction: column; gap: 14px; max-width: 560px; width: 100%">
@@ -1578,6 +1849,12 @@
             <h2>Synchronisation</h2>
             <template x-if="!enAttente"><div class="sync-ok"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg><span>Tous les appels sont envoyés</span></div></template>
             <template x-if="enAttente"><div class="sync-attente"><span x-text="enAttente + (enAttente > 1 ? ' appels attendent' : ' appel attend') + ' le réseau'"></span></div></template>
+            <template x-for="e in refuses" :key="e.uuid_client">
+              <div class="alerte alerte-erreur" role="alert" style="display: flex; flex-direction: column; gap: 6px; align-items: flex-start">
+                <strong>Appel refusé par le serveur</strong><span x-text="e.libelle + ' : ' + e.erreur"></span>
+                <button type="button" class="lien" @click="oublierRefus(e)">Compris, retirer</button>
+              </div>
+            </template>
             <span class="petit-gris" x-text="texteSynchro"></span>
             <button type="button" class="btn btn-secondaire" :disabled="envoi" @click="synchroniser()">Synchroniser maintenant</button>
           </section>
@@ -1614,7 +1891,7 @@
     </main>
 
     <!-- Barre du bas du formateur, sur téléphone (Profil.dc.html) -->
-    <nav class="barre-bas seulement-mobile" aria-label="Navigation principale" x-show="$store.app.estFormateur">
+    <nav class="barre-bas seulement-mobile" aria-label="Navigation principale" x-show="$store.app.estFormateur && $store.app.route !== 'appel'">
       <a href="#/mes-cours" :aria-current="$store.app.route === 'mes-cours' ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>Mes cours</a>
       <a href="#/mes-apprenants" :aria-current="$store.app.route === 'mes-apprenants' ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"></path></svg>Mes apprenants</a>
       <a href="#/profil" :aria-current="$store.app.route.indexOf('profil') === 0 ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Profil</a>

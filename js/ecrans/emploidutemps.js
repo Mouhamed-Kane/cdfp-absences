@@ -140,6 +140,7 @@
         ligne3: function (c) {
           var self = this;
           if (c.statut === 'non_tenue') return 'Non tenue · ' + c.motif_non_tenue;
+          if (c.appel_fait) return 'Appel fait';
           if (c.deplacee) return 'Déplacé cette semaine';
           if (c.modifiee) return 'Modifié pour une seule semaine';
           if (c.classes.length > 1) {
@@ -186,8 +187,12 @@
             valable_au: periode ? periode.valable_au : (a ? a.date_fin : ''), tousModules: false };
           this.erreurForm = '';
         },
+        /** Le cours s'ouvre au clic : pour le modifier (super-admin, chef de travaux), ou pour son appel (surveillant, cours commencé). */
+        ouvrable: function (c) { return this.peutModifier || (c.date <= aujourdhui() && c.statut !== 'non_tenue'); },
+        /** Appel de la séance : voir, appel de remplacement ou correction (droits vérifiés par l'API). */
+        ouvrirAppel: function (c) { app().allerA('appel-web', { cle: c.seance_id || (c.creneau_id + '|' + c.date_prevue) }); },
         ouvrirCours: function (c) {
-          if (!this.peutModifier) return;
+          if (!this.peutModifier) { if (this.ouvrable(c)) this.ouvrirAppel(c); return; }
           if (this.vue === 'formateur' || !c.creneau_id) { this.ouvrirSeance(c); return; }
           var cr = this.semaine.creneaux.filter(function (x) { return x.id === c.creneau_id; })[0];
           if (!cr) { this.ouvrirSeance(c); return; }
@@ -224,7 +229,7 @@
         // ---- séance (une semaine seulement) ----
         ouvrirSeance: function (c) {
           if (!this.peutModifier) return;
-          if (c.appel_fait) { app().notifier('L’appel de cette séance est déjà fait : elle ne peut plus être modifiée ici.', 'erreur'); return; }
+          if (c.appel_fait) { this.ouvrirAppel(c); return; } // appel fait : la séance ne se modifie plus, on ouvre son appel
           this.form = null;
           this.seance = { cours: c, action: c.statut === 'non_tenue' ? 'retablir' : 'non_tenue', date: c.date, heure_debut: saisieHeure(c.heure_debut), heure_fin: saisieHeure(c.heure_fin),
             formateurs: c.formateurs.map(function (f) { return f.id; }).concat(c.formateurs.length ? [] : ['']), motif: 'formateur_absent', commentaire: '' };
