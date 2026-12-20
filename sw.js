@@ -3,7 +3,7 @@
  * Les appels à l'API (script.google.com) ne passent jamais par le cache.
  * Changer VERSION à chaque mise en ligne pour que les téléphones récupèrent la nouvelle interface.
  */
-var VERSION = 'cdfp-v0.7.4';
+var VERSION = 'cdfp-v0.7.5';
 var FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/config.js', 'js/offline.js', 'js/api.js', 'js/calcul.js', 'js/calcul-tests.js', 'js/app.js', 'js/appel.js', 'tests.html',
@@ -14,7 +14,11 @@ var FICHIERS = [
 ];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FICHIERS); }).then(function () { return self.skipWaiting(); }));
+  // cache: 'reload' : on va chercher chaque fichier sur le serveur, pas dans le cache HTTP du navigateur
+  // (sinon la nouvelle version pouvait garder les anciens fichiers pendant 10 min, bug du 20 déc.).
+  e.waitUntil(caches.open(VERSION).then(function (c) {
+    return c.addAll(FICHIERS.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {
