@@ -25,8 +25,10 @@
     'apprenants/modifier': { roles: ['super_admin', 'surveillant'], titre: 'Modifier l’apprenant' },
     'apprenants/reinscription': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Réinscription annuelle' },
     'import-excel': { roles: ['super_admin', 'surveillant'], titre: 'Import Excel' },
-    'emploi-du-temps': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps', sprint: 3 },
-    'formateurs': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps par formateur', sprint: 3 },
+    // Emploi du temps (sprint 3) : lecture pour le surveillant ; import Word : super-admin et chef de travaux
+    'emploi-du-temps': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps' },
+    'formateurs': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Emploi du temps par formateur' },
+    'emploi-du-temps/import': { roles: ['super_admin', 'chef_travaux'], titre: 'Importer un emploi du temps' },
     'justificatifs': { roles: ['super_admin', 'surveillant'], titre: 'Justificatifs', sprint: 5 },
     'exports': { roles: ['super_admin', 'surveillant'], titre: 'Exports', sprint: 5 },
     'suivi-appels': { roles: ['super_admin', 'chef_travaux'], titre: 'Suivi des appels', sprint: 5 },
@@ -182,6 +184,7 @@
         if (this.role === 'chef_travaux' && cible === 'referentiels' && this.route.indexOf('referentiels') === 0) return true;
         if (cible === 'profil' && this.route === 'profil/modifier') return true;
         if (cible === 'apprenants' && this.route.indexOf('apprenants/') === 0) return true;
+        if (cible === 'emploi-du-temps' && (this.route === 'emploi-du-temps/import' || (this.route === 'formateurs' && this.role !== 'chef_travaux'))) return true;
         return false;
       },
 

@@ -27,6 +27,8 @@
 <script src="js/vendor/jszip.min.js"></script>
 <script src="js/xlsx-lecture.js"></script>
 <script src="js/ecrans/apprenants.js"></script>
+<script src="js/edt-word.js"></script>
+<script src="js/ecrans/emploidutemps.js"></script>
 <script defer src="js/vendor/alpine.min.js"></script>
 </head>
 <body x-data>
@@ -590,6 +592,426 @@
               </section>
             </div>
           </template>
+        </div>
+      </template>
+
+      <!-- ===== Emploi du temps par classe (EmploiDuTemps.dc.html) et par formateur (EmploiFormateur.dc.html) ===== -->
+      <template x-if="$store.app.route === 'emploi-du-temps' || $store.app.route === 'formateurs'">
+        <div x-data="ecranEdt($store.app.route === 'formateurs' ? 'formateur' : 'classe')" style="display: flex; flex-direction: column; gap: 20px">
+          <div class="entete-page">
+            <div class="titres">
+              <h1>Emploi du temps</h1>
+              <p x-text="sousTitre"></p>
+            </div>
+            <div class="actions" x-show="peutModifier && vue === 'classe'">
+              <template x-if="$store.app.role === 'super_admin' || $store.app.role === 'chef_travaux'"><a href="#/emploi-du-temps/import" class="btn btn-secondaire">Importer un fichier Word</a></template>
+              <button type="button" class="btn btn-secondaire" @click="ouvrirCopie()" :disabled="!semaine || !semaine.periodes.length">Copier vers une autre période</button>
+              <button type="button" class="btn btn-primaire" @click="nouveauCreneau()" :disabled="!id">Ajouter un créneau</button>
+            </div>
+          </div>
+
+          <div class="barre-edt">
+            <div role="group" aria-label="Type de vue" class="bascule-vue">
+              <a href="#/emploi-du-temps" :aria-current="vue === 'classe' ? 'page' : null">Par classe</a>
+              <a href="#/formateurs" :aria-current="vue === 'formateur' ? 'page' : null">Par formateur</a>
+            </div>
+            <template x-if="vue === 'classe'">
+              <div><label for="edt-classe" class="cache-visuel">Classe</label>
+                <select id="edt-classe" class="select-barre" :value="id" @change="choisir($event.target.value)">
+                  <template x-for="c in classes" :key="c.id"><option :value="c.id" x-text="c.nom" :selected="c.id === id"></option></template>
+                </select></div>
+            </template>
+            <template x-if="vue === 'formateur'">
+              <div><label for="edt-formateur" class="cache-visuel">Formateur</label>
+                <select id="edt-formateur" class="select-barre" :value="id" @change="choisir($event.target.value)">
+                  <template x-for="u in enseignants" :key="u.id"><option :value="u.id" x-text="nomFormateur(u) + (u.role === 'chef_travaux' ? ' · chef de travaux' : (u.role === 'super_admin' ? ' · super-admin' : ''))" :selected="u.id === id"></option></template>
+                </select></div>
+            </template>
+            <div class="nav-semaine">
+              <button type="button" class="btn-icone-bord" aria-label="Semaine précédente" @click="semaineSuivante(-1)">‹</button>
+              <span x-text="titreSemaine"></span>
+              <button type="button" class="btn-icone-bord" aria-label="Semaine suivante" @click="semaineSuivante(1)">›</button>
+              <label class="cache-visuel" for="edt-aller">Aller à la semaine du</label>
+              <input id="edt-aller" type="date" class="date-semaine" title="Aller à une semaine" :value="lundi" @change="allerA($event.target.value)">
+              <button type="button" class="lien" style="font-size: 13px; font-weight: 600" @click="cetteSemaine()">Cette semaine</button>
+            </div>
+          </div>
+
+          <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+
+          <div class="deux-colonnes">
+            <section class="carte grille-semaine-carte" :aria-label="vue === 'classe' ? 'Grille de la semaine' : 'Grille de la semaine du formateur'" :aria-busy="chargement ? 'true' : 'false'">
+              <div class="grille-semaine" :style="'--hauteur: ' + hauteurGrille + 'px'">
+                <div class="gs-heures" aria-hidden="true">
+                  <div class="gs-entete"></div>
+                  <div class="gs-corps"><template x-for="h in heures" :key="h"><div class="gs-heure" x-text="h"></div></template></div>
+                </div>
+                <template x-for="j in jours" :key="j.date">
+                  <div class="gs-jour">
+                    <div class="gs-entete" x-text="j.titre"></div>
+                    <div class="gs-corps">
+                      <template x-for="h in heures" :key="h"><div class="gs-ligne" :class="{ 'gs-midi': h === '12h' || h === '13h' }"></div></template>
+                      <template x-if="j.fermeture"><div class="gs-ferme"><span x-text="'Fermé · ' + j.fermeture"></span></div></template>
+                      <template x-for="c in coursDuJour(j.date)" :key="(c.seance_id || c.creneau_id) + c.date">
+                        <button type="button" class="cours" :class="[genre(c), peutModifier ? '' : 'lecture']" :style="style(c)" @click="ouvrirCours(c)" :aria-label="libelleCours(c)" :tabindex="peutModifier ? 0 : -1">
+                          <span class="c1" x-text="ligne1(c)"></span>
+                          <span class="c2" x-text="ligne2(c)"></span>
+                          <span class="c3" x-show="ligne3(c)" x-text="ligne3(c)"></span>
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <template x-if="semaine && !semaine.cours.length && !chargement"><p class="petit-gris" style="margin: 12px 0 0">Aucun cours cette semaine<span x-show="peutModifier && vue === 'classe'"> : ajoutez un créneau ou importez un emploi du temps Word</span>.</p></template>
+              <div class="legende">
+                <span><i class="l-normal"></i>Cours normal</span>
+                <span><i class="l-groupe"></i>Cours groupé</span>
+                <span><i class="l-modifie"></i>Modifié pour une seule semaine</span>
+                <span><i class="l-annule"></i>Non tenu</span>
+              </div>
+            </section>
+
+            <!-- Panneau de droite : créneau (vue classe) ou charge du formateur -->
+            <template x-if="vue === 'classe' && form">
+              <form class="carte carte-pad panneau-creneau" :aria-label="form.id ? 'Modifier le créneau' : 'Nouveau créneau'" @submit.prevent="enregistrerCreneau()" novalidate>
+                <h2 x-text="form.id ? 'Modifier le créneau' : 'Nouveau créneau'"></h2>
+                <template x-if="form.id && form.cours">
+                  <p class="petit-gris" style="margin: 0">Change toutes les semaines de la période. Pour une seule semaine : <button type="button" class="lien" @click="ouvrirSeance(form.cours)" x-text="'modifier seulement la séance du ' + F.date(form.cours.date)"></button>.</p>
+                </template>
+                <div class="grille-3">
+                  <div class="champ"><label for="cr-jour">Jour</label>
+                    <select id="cr-jour" x-model="form.jour"><option value="lundi">Lundi</option><option value="mardi">Mardi</option><option value="mercredi">Mercredi</option><option value="jeudi">Jeudi</option><option value="vendredi">Vendredi</option><option value="samedi">Samedi</option></select></div>
+                  <div class="champ"><label for="cr-debut">Début</label><input id="cr-debut" type="text" inputmode="numeric" x-model="form.heure_debut" placeholder="08h00"></div>
+                  <div class="champ"><label for="cr-fin">Fin</label><input id="cr-fin" type="text" inputmode="numeric" x-model="form.heure_fin" placeholder="10h00"></div>
+                </div>
+                <div class="champ"><label for="cr-module">Module</label>
+                  <select id="cr-module" x-model="form.module_id">
+                    <option value="">Choisir un module</option>
+                    <template x-for="m in modulesForm" :key="m.id"><option :value="m.id" x-text="(m.code ? m.code + ' · ' : '') + m.nom + (form.tousModules ? ' (' + (m.filiere || 'sans filière') + ')' : '')" :selected="m.id === form.module_id"></option></template>
+                  </select>
+                  <label class="case-petite"><input type="checkbox" x-model="form.tousModules"> Montrer les modules de toutes les filières</label>
+                </div>
+                <fieldset class="champ sans-bord">
+                  <legend class="libelle">Formateurs</legend>
+                  <template x-for="(fid, i) in form.formateurs" :key="i">
+                    <div class="ligne-formateur">
+                      <select :aria-label="'Formateur ' + (i + 1)" x-model="form.formateurs[i]">
+                        <option value="">Choisir un formateur</option>
+                        <template x-for="u in enseignants" :key="u.id"><option :value="u.id" x-text="nomFormateur(u)" :selected="u.id === fid"></option></template>
+                      </select>
+                      <button type="button" class="btn-icone" x-show="form.formateurs.length > 1" @click="retirerFormateur(i)" aria-label="Retirer ce formateur"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+                    </div>
+                  </template>
+                  <button type="button" class="lien" style="align-self: flex-start; font-size: 13px; font-weight: 600" @click="ajouterFormateur()">Ajouter un formateur (co-animation)</button>
+                </fieldset>
+                <fieldset class="champ sans-bord">
+                  <legend class="libelle">Classes</legend>
+                  <div class="liste-classes">
+                    <template x-for="c in classes" :key="c.id">
+                      <label class="case-classe"><input type="checkbox" :checked="form.classes.indexOf(c.id) !== -1" @change="basculerClasse(c.id)"><span x-text="c.nom"></span></label>
+                    </template>
+                  </div>
+                  <span class="note-groupe" x-show="form.classes.length > 1" x-text="form.classes.length + ' classes cochées : cours groupé, une seule séance'"></span>
+                </fieldset>
+                <div class="champ"><label for="cr-salle">Salle <span style="font-weight: 400; color: var(--texte-2)">(facultatif)</span></label>
+                  <select id="cr-salle" x-model="form.salle_id"><option value="">Aucune</option><template x-for="s in $store.app.referentiels.salles" :key="s.id"><option :value="s.id" x-text="s.nom" :selected="s.id === form.salle_id"></option></template></select></div>
+                <div class="grille-2">
+                  <div class="champ"><label for="cr-du">Valable du</label><input id="cr-du" type="date" x-model="form.valable_du"></div>
+                  <div class="champ"><label for="cr-au">au</label><input id="cr-au" type="date" x-model="form.valable_au"></div>
+                </div>
+                <div class="alerte alerte-erreur" role="alert" x-show="erreurForm" x-text="erreurForm"></div>
+                <div class="alerte alerte-attention" x-show="form.confirmerSuppression">Les séances à venir de ce créneau seront retirées ; celles déjà passées ou appelées sont gardées. Cliquez de nouveau sur « Supprimer » pour confirmer.</div>
+                <div class="boutons" style="justify-content: space-between">
+                  <span><button type="button" class="btn btn-danger" x-show="form.id" :disabled="envoi" @click="supprimerCreneau()">Supprimer</button></span>
+                  <span class="actions"><button type="button" class="btn btn-secondaire" @click="form = null">Annuler</button><button type="submit" class="btn btn-primaire" :disabled="envoi || !form.module_id || !form.classes.length || !form.formateurs.filter(Boolean).length" x-text="envoi ? 'Enregistrement…' : 'Enregistrer'"></button></span>
+                </div>
+              </form>
+            </template>
+            <template x-if="vue === 'classe' && !form && peutModifier">
+              <section class="carte carte-pad panneau-creneau" style="gap: 8px">
+                <h2>Créneaux</h2>
+                <p class="petit-gris" style="margin: 0">Cliquez sur un cours pour modifier son créneau, ou seulement la séance de cette semaine (déplacer, changer de formateur, non tenue).</p>
+              </section>
+            </template>
+            <template x-if="vue === 'formateur' && formateurChoisi && semaine && semaine.charge">
+              <section class="carte carte-pad panneau-creneau" style="gap: 16px">
+                <div style="display: flex; align-items: center; gap: 12px">
+                  <span class="avatar" x-text="F.initiales(formateurChoisi)"></span>
+                  <div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700" x-text="nomFormateur(formateurChoisi)"></span><span class="petit-gris" x-text="F.role(formateurChoisi.role) + ' · ' + F.pluriel(semaine.charge.classes, 'classe')"></span></div>
+                </div>
+                <div class="grille-2">
+                  <div class="stat-edt"><span class="v" x-text="F.heures(semaine.charge.minutes / 60)"></span><span class="l">de cours cette semaine</span></div>
+                  <div class="stat-edt"><span class="v" x-text="semaine.charge.seances"></span><span class="l" x-text="(semaine.charge.seances > 1 ? 'séances' : 'séance') + (semaine.charge.groupees ? ', dont ' + semaine.charge.groupees + ' groupée' + (semaine.charge.groupees > 1 ? 's' : '') : '')"></span></div>
+                </div>
+                <div class="liste-chiffres">
+                  <div><span>Appels faits</span><strong x-text="semaine.charge.appels_faits"></strong></div>
+                  <div><span>À venir</span><strong x-text="semaine.charge.a_venir"></strong></div>
+                  <div><span>Non tenues</span><strong x-text="semaine.charge.non_tenues"></strong></div>
+                </div>
+                <p class="petit-gris" style="margin: 0">L’appel arrive au sprint 4 : les appels faits s’afficheront ici.</p>
+              </section>
+            </template>
+          </div>
+
+          <!-- Modifier la séance (ModifierSeance.dc.html) -->
+          <template x-if="seance">
+            <div class="voile" @keydown.escape.window="seance = null">
+              <form class="fenetre fenetre-large" role="dialog" aria-modal="true" aria-labelledby="titre-seance" @submit.prevent="confirmerSeance()" novalidate>
+                <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <h2 id="titre-seance">Modifier la séance</h2>
+                    <span style="font-size: 14px; font-weight: 600" x-text="F.jourCourt(seance.cours.date).replace('.', '') + ' · ' + F.heure(seance.cours.heure_debut) + ' – ' + F.heure(seance.cours.heure_fin) + ' · ' + seance.cours.module.nom"></span>
+                    <span class="petit-gris" x-text="seance.cours.classes.map(function (k) { return k.nom; }).join(', ') + ' · ' + seance.cours.formateurs.map(nomFormateur).join(' / ') + (seance.cours.salle ? ' · ' + seance.cours.salle.nom : '')"></span>
+                  </div>
+                  <button type="button" class="btn-icone" aria-label="Fermer" @click="seance = null"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+                </div>
+                <fieldset class="choix-seance">
+                  <legend>Que voulez-vous faire ?</legend>
+                  <label :class="{ actif: seance.action === 'deplacer' }"><input type="radio" name="action-seance" value="deplacer" x-model="seance.action"><span><span class="t">Déplacer cette séance</span><span class="d">Choisir un autre jour ou un autre horaire</span></span></label>
+                  <template x-if="seance.action === 'deplacer'">
+                    <div class="grille-3 sous-choix">
+                      <div class="champ"><label for="se-date">Date</label><input id="se-date" type="date" x-model="seance.date"></div>
+                      <div class="champ"><label for="se-debut">Début</label><input id="se-debut" type="text" x-model="seance.heure_debut"></div>
+                      <div class="champ"><label for="se-fin">Fin</label><input id="se-fin" type="text" x-model="seance.heure_fin"></div>
+                    </div>
+                  </template>
+                  <label :class="{ actif: seance.action === 'formateur' }"><input type="radio" name="action-seance" value="formateur" x-model="seance.action"><span><span class="t">Changer de formateur</span><span class="d">Un remplaçant fera le cours et l’appel</span></span></label>
+                  <template x-if="seance.action === 'formateur'">
+                    <div class="sous-choix" style="display: flex; flex-direction: column; gap: 8px">
+                      <template x-for="(fid, i) in seance.formateurs" :key="i">
+                        <div class="champ"><label :for="'se-f' + i" x-text="i ? 'Co-animateur' : 'Formateur'"></label>
+                          <select :id="'se-f' + i" x-model="seance.formateurs[i]"><option value="">Choisir</option><template x-for="u in enseignants" :key="u.id"><option :value="u.id" x-text="nomFormateur(u)" :selected="u.id === fid"></option></template></select></div>
+                      </template>
+                    </div>
+                  </template>
+                  <template x-if="seance.cours.statut !== 'non_tenue'">
+                    <label :class="{ actif: seance.action === 'non_tenue' }"><input type="radio" name="action-seance" value="non_tenue" x-model="seance.action"><span><span class="t">Marquer comme non tenue</span><span class="d">Aucune absence ne sera comptée pour les apprenants</span></span></label>
+                  </template>
+                  <template x-if="seance.cours.statut === 'non_tenue'">
+                    <label :class="{ actif: seance.action === 'retablir' }"><input type="radio" name="action-seance" value="retablir" x-model="seance.action"><span><span class="t">Rétablir la séance</span><span class="d" x-text="'Marquée non tenue (' + seance.cours.motif_non_tenue + ') : elle redevient un cours prévu'"></span></span></label>
+                  </template>
+                  <template x-if="seance.action === 'non_tenue'">
+                    <div class="grille-2 sous-choix">
+                      <div class="champ"><label for="motif-seance">Motif</label><select id="motif-seance" x-model="seance.motif"><template x-for="m in motifs" :key="m.cle"><option :value="m.cle" x-text="m.libelle" :selected="m.cle === seance.motif"></option></template></select></div>
+                      <div class="champ"><label for="commentaire-seance">Commentaire</label><input id="commentaire-seance" type="text" placeholder="Facultatif" x-model="seance.commentaire"></div>
+                    </div>
+                  </template>
+                </fieldset>
+                <p class="petit-gris" style="margin: 0" x-text="'Ne concerne que la séance du ' + F.date(seance.cours.date) + '. L’emploi du temps type n’est pas modifié.'"></p>
+                <div class="alerte alerte-erreur" role="alert" x-show="erreurSeance" x-text="erreurSeance"></div>
+                <div class="boutons">
+                  <button type="button" class="btn btn-secondaire" @click="seance = null">Annuler</button>
+                  <button type="submit" class="btn btn-primaire" :disabled="envoi" x-text="envoi ? 'Enregistrement…' : 'Confirmer'"></button>
+                </div>
+              </form>
+            </div>
+          </template>
+
+          <!-- Copier vers une autre période -->
+          <template x-if="copie">
+            <div class="voile" @keydown.escape.window="copie = null">
+              <form class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-copie" @submit.prevent="copier()" novalidate>
+                <h2 id="titre-copie">Copier vers une autre période</h2>
+                <template x-if="!copie.resultat">
+                  <div style="display: flex; flex-direction: column; gap: 14px">
+                    <div class="champ"><label for="cp-source">Créneaux à copier</label>
+                      <select id="cp-source" x-model="copie.source"><template x-for="p in semaine.periodes" :key="p.du + p.au"><option :value="p.du + '|' + p.au" x-text="libellePeriode(p)" :selected="copie.source === p.du + '|' + p.au"></option></template></select></div>
+                    <div class="grille-2">
+                      <div class="champ"><label for="cp-du">Nouvelle période : du</label><input id="cp-du" type="date" x-model="copie.cible_du"></div>
+                      <div class="champ"><label for="cp-au">au</label><input id="cp-au" type="date" x-model="copie.cible_au"></div>
+                    </div>
+                    <span class="petit-gris">Les créneaux en conflit sur la nouvelle période ne sont pas copiés ; la liste s’affiche après la copie.</span>
+                  </div>
+                </template>
+                <template x-if="copie.resultat">
+                  <div style="display: flex; flex-direction: column; gap: 10px">
+                    <div class="alerte alerte-ok" role="status" x-text="F.pluriel(copie.resultat.crees, 'créneau copié', 'créneaux copiés') + '.'"></div>
+                    <template x-for="r in copie.resultat.refuses" :key="r.jour + r.heure_debut"><div class="alerte alerte-attention" x-text="'Non copié · ' + r.jour + ' ' + F.heure(r.heure_debut) + '-' + F.heure(r.heure_fin) + ' : ' + r.message"></div></template>
+                  </div>
+                </template>
+                <div class="alerte alerte-erreur" role="alert" x-show="copie.erreur" x-text="copie.erreur"></div>
+                <div class="boutons">
+                  <button type="button" class="btn btn-secondaire" @click="copie = null" x-text="copie.resultat ? 'Fermer' : 'Annuler'"></button>
+                  <button type="submit" class="btn btn-primaire" x-show="!copie.resultat" :disabled="envoi || !copie.source || !copie.cible_du || !copie.cible_au" x-text="envoi ? 'Copie…' : 'Copier'"></button>
+                </div>
+              </form>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- ===== Importer un emploi du temps Word (sans maquette, même style que l'import Excel) ===== -->
+      <template x-if="$store.app.route === 'emploi-du-temps/import'">
+        <div x-data="ecranImportEdt" style="display: flex; flex-direction: column; gap: 20px">
+          <p class="fil"><a href="#/emploi-du-temps">Emploi du temps</a> / Importer un fichier Word</p>
+          <div class="entete-page"><div class="titres">
+            <h1>Importer un emploi du temps</h1>
+            <p>Le fichier Word du chef de travaux : un tableau par semaine, précédé de « Du … au … ». Rien n’est enregistré avant de cliquer sur « Importer ».</p>
+          </div></div>
+          <ol aria-label="Étapes" class="etapes">
+            <li :class="etape > 1 ? 'faite' : 'en-cours'" :aria-current="etape === 1 ? 'step' : null">1 · Fichier choisi</li>
+            <li :class="etape > 2 ? 'faite' : (etape === 2 ? 'en-cours' : '')" :aria-current="etape === 2 ? 'step' : null">2 · Classe</li>
+            <li :class="etape > 3 ? 'faite' : (etape === 3 ? 'en-cours' : '')" :aria-current="etape === 3 ? 'step' : null">3 · Vérification</li>
+            <li :class="etape === 4 ? 'faite' : ''" :aria-current="etape === 4 ? 'step' : null">4 · Import</li>
+          </ol>
+          <div class="deux-colonnes">
+            <section class="carte carte-pad" style="flex: 1 1 300px; min-width: 0">
+              <h2>Fichier</h2>
+              <template x-if="!fichier">
+                <label class="depot">
+                  <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" @change="choisirFichier($event)" class="cache-visuel" id="fichier-edt">
+                  <span class="btn btn-secondaire" x-text="lecture ? 'Lecture…' : 'Choisir le fichier .docx'"></span>
+                  <span class="petit-gris">Un fichier .doc (ancien Word) s’enregistre d’abord en .docx : Fichier › Enregistrer sous › Document Word.</span>
+                </label>
+              </template>
+              <template x-if="fichier">
+                <div class="fichier-choisi">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0F4ACD" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8M8 17h5"></path></svg>
+                  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis" x-text="fichier.nom"></span><span class="petit-gris" x-text="F.pluriel(periodes.length, 'tableau (une période)', 'tableaux (une période chacun)')"></span></div>
+                  <label style="font-size: 13px; font-weight: 600; color: var(--bleu); cursor: pointer">Changer<input type="file" accept=".docx" class="cache-visuel" @change="choisirFichier($event)"></label>
+                </div>
+              </template>
+              <template x-if="fichier">
+                <div class="champ"><label for="classe-edt">Classe</label>
+                  <select id="classe-edt" x-model="classeId" @change="changerClasse()"><option value="">Choisir une classe</option><template x-for="c in classes" :key="c.id"><option :value="c.id" x-text="c.nom" :selected="c.id === classeId"></option></template></select>
+                  <span class="aide" x-text="suggestion && suggestion.id === classeId ? 'Proposée d’après le titre du fichier.' : 'Une seule classe par fichier. Seules les classes de l’année active sont proposées.'"></span>
+                </div>
+              </template>
+              <template x-if="analyse">
+                <div class="bloc-champs">
+                  <span class="t">Modules</span>
+                  <span x-text="analyse.classe.referentiel || 'Aucun référentiel pour cette classe'"></span>
+                  <span class="t">Formateurs</span>
+                  <span>Retrouvés dans la liste du personnel ; un compte est créé pour ceux qui n’en ont pas encore.</span>
+                </div>
+              </template>
+              <template x-if="comptesACreer.length && !resultat">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <h3 style="margin: 0; font-size: 15px" x-text="F.pluriel(comptesACreer.length, 'compte à créer', 'comptes à créer')"></h3>
+                  <template x-for="c in comptesACreer" :key="c.valeur">
+                    <div class="ligne-compte">
+                      <span style="font-weight: 600" x-text="[c.prenom, c.nom].filter(Boolean).join(' ')"></span>
+                      <span class="petit-gris" x-text="(c.role === 'chef_travaux' ? 'Chef de travaux' : 'Formateur') + ' · ' + (c.source === 'temporaire' ? 'téléphone et e-mail temporaires' : F.telephone(c.telephone) + (c.email ? ' · ' + c.email : ''))"></span>
+                    </div>
+                  </template>
+                  <span class="petit-gris">Mot de passe provisoire affiché une seule fois après l’import, à changer à la première connexion.</span>
+                </div>
+              </template>
+            </section>
+
+            <section class="carte carte-pad" style="flex: 3 1 680px; min-width: 0; gap: 14px">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+                <h2 x-text="resultat ? 'Import terminé' : 'Aperçu avant import'"></h2>
+                <div class="pilules" x-show="analyse && !resultat">
+                  <span class="pastille-grande statut-present" x-text="analyse ? F.pluriel(analyse.resume.pretes, 'prête', 'prêtes') : ''"></span>
+                  <span class="pastille-grande statut-retard" x-show="analyse && analyse.resume.a_verifier" x-text="analyse ? F.pluriel(analyse.resume.a_verifier, 'à vérifier', 'à vérifier') : ''"></span>
+                  <span class="pastille-grande statut-absent" x-show="analyse && analyse.resume.bloquees" x-text="analyse ? F.pluriel(analyse.resume.bloquees, 'bloquée', 'bloquées') : ''"></span>
+                  <span class="pastille-grande pastille-archivee" x-show="analyse && analyse.resume.deja" x-text="analyse ? F.pluriel(analyse.resume.deja, 'déjà importée', 'déjà importées') : ''"></span>
+                </div>
+              </div>
+              <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
+              <template x-if="!fichier && !erreur"><p class="petit-gris" style="margin: 0">Choisissez le fichier pour voir les cours lus avant de les importer.</p></template>
+              <template x-if="fichier && !classeId && !erreur"><p class="petit-gris" style="margin: 0">Choisissez la classe de cet emploi du temps.</p></template>
+              <template x-if="analyseEnCours && !analyse"><p class="petit-gris" style="margin: 0">Vérification…</p></template>
+
+              <template x-if="resultat">
+                <div style="display: flex; flex-direction: column; gap: 14px">
+                  <div class="alerte alerte-ok" role="status"><strong x-text="F.pluriel(resultat.creneaux_crees, 'créneau créé', 'créneaux créés') + ' pour ' + resultat.classe.nom + (resultat.cours_groupes ? ', ' + F.pluriel(resultat.cours_groupes, 'cours groupé', 'cours groupés') + ' avec une autre classe' : '') + '.'"></strong> <a href="#voir" @click.prevent="voirEmploiDuTemps()">Voir l’emploi du temps</a></div>
+                  <template x-if="resultat.comptes.length">
+                    <div style="display: flex; flex-direction: column; gap: 10px">
+                      <div class="alerte alerte-attention"><strong>Notez ces mots de passe maintenant :</strong> ils ne seront plus affichés. Chacun devra changer le sien à la première connexion. Les contacts temporaires sont à corriger dans « Comptes et rôles ».</div>
+                      <div style="overflow-x: auto">
+                        <table class="tableau tableau-simple">
+                          <thead><tr><th>Nom</th><th>Rôle</th><th>Identifiant</th><th>Mot de passe provisoire</th></tr></thead>
+                          <tbody>
+                            <template x-for="c in resultat.comptes" :key="c.id">
+                              <tr><td style="font-weight: 600" x-text="[c.prenom, c.nom].filter(Boolean).join(' ')"></td><td x-text="F.role(c.role)"></td>
+                                <td x-text="(c.temporaire ? 'Temporaire : ' : '') + (c.telephone ? F.telephone(c.telephone) : c.email)"></td><td><span class="code-mdp" x-text="c.mot_de_passe_provisoire"></span></td></tr>
+                            </template>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </template>
+                  <div class="pied-actions"><button type="button" class="btn btn-secondaire" @click="recommencer()">Importer un autre fichier</button></div>
+                </div>
+              </template>
+
+              <template x-if="analyse && !resultat">
+                <div style="display: flex; flex-direction: column; gap: 18px" :aria-busy="analyseEnCours ? 'true' : 'false'">
+                  <template x-for="(p, ip) in analyse.periodes" :key="ip">
+                    <div class="bloc-periode">
+                      <div class="entete-periode">
+                        <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                          <span style="font-weight: 700; font-size: 14px" x-text="p.titre || ('Tableau ' + (ip + 1))"></span>
+                          <span class="petit-gris" x-text="p.du_texte ? 'Dans le fichier : « ' + p.du_texte + ' »' : 'Pas de mention « Du … au … » avant ce tableau'"></span>
+                        </div>
+                        <div class="dates-periode">
+                          <div class="champ"><label :for="'pd' + ip">Du</label><input :id="'pd' + ip" type="date" x-model="periodes[ip].du" @change="changerPeriode()"></div>
+                          <div class="champ"><label :for="'pa' + ip">Au</label><input :id="'pa' + ip" type="date" x-model="periodes[ip].au" @change="changerPeriode()"></div>
+                        </div>
+                      </div>
+                      <div class="alerte alerte-erreur" x-show="p.erreur" x-text="p.erreur"></div>
+                      <div style="overflow-x: auto">
+                        <table class="tableau tableau-apercu tableau-import-edt">
+                          <thead><tr><th class="col-case">Inclure</th><th>Cours</th><th>Module</th><th>Formateurs</th><th>État</th></tr></thead>
+                          <tbody>
+                            <template x-for="l in p.lignes" :key="l.ref">
+                              <tr :class="{ 'ligne-erreur': l.statut === 'bloque', 'ligne-doublon': l.statut === 'deja' }">
+                                <td class="col-case"><input type="checkbox" :aria-label="'Inclure ' + l.jour + ' ' + l.heure_debut" :checked="l.inclure && l.statut !== 'bloque' && l.statut !== 'deja'" :disabled="l.statut === 'bloque' || l.statut === 'deja'" @change="inclure(l, $event.target.checked)"></td>
+                                <td>
+                                  <div style="font-weight: 600" x-text="afficheJour(l.jour) + ' ' + F.heure(l.heure_debut) + '-' + F.heure(l.heure_fin)"></div>
+                                  <div class="petit-gris texte-cellule" x-text="l.texte"></div>
+                                </td>
+                                <td style="min-width: 220px">
+                                  <template x-if="l.statut === 'deja'"><span x-text="l.module ? (l.module.code + ' ' + l.module.nom) : ''"></span></template>
+                                  <template x-if="l.statut !== 'deja'">
+                                    <select class="select-petit" :aria-label="'Module du ' + l.jour + ' ' + l.heure_debut" @change="choisirModule(l, $event.target.value)" :class="{ 'a-completer': !l.module }">
+                                      <option value="" :selected="!l.module">Choisir le module</option>
+                                      <template x-for="m in analyse.modules" :key="m.id"><option :value="m.id" x-text="m.code + ' · ' + m.nom" :selected="l.module && l.module.id === m.id"></option></template>
+                                    </select>
+                                  </template>
+                                </td>
+                                <td style="min-width: 200px">
+                                  <template x-for="(f, i) in listeFormateurs(l)" :key="i">
+                                    <div class="formateur-import">
+                                      <template x-if="f.texte"><span class="petit-gris" x-text="'« ' + f.texte + ' »'"></span></template>
+                                      <template x-if="l.statut === 'deja'"><span x-text="f.libelle"></span></template>
+                                      <template x-if="l.statut !== 'deja'">
+                                        <select class="select-petit" :aria-label="'Formateur ' + (i + 1)" @change="choisirFormateur(l, i, $event.target.value)" :class="{ 'a-completer': !f.valeur }">
+                                          <option value="" :selected="!f.valeur">Choisir le formateur</option>
+                                          <template x-if="f.valeur && !analyse.options_formateurs.some(function (o) { return o.valeur === f.valeur; })"><option :value="f.valeur" selected x-text="f.libelle + ' (compte à créer)'"></option></template>
+                                          <template x-for="o in analyse.options_formateurs" :key="o.valeur"><option :value="o.valeur" x-text="o.libelle" :selected="o.valeur === f.valeur"></option></template>
+                                        </select>
+                                      </template>
+                                      <span class="mention" x-show="libelleEtatFormateur(f)" x-text="libelleEtatFormateur(f)"></span>
+                                    </div>
+                                  </template>
+                                </td>
+                                <td style="min-width: 220px">
+                                  <span class="pastille" :class="classeEtat(l)" x-text="etiquetteEtat(l)"></span>
+                                  <div class="message-etat" x-text="messageEtat(l)"></div>
+                                  <template x-if="l.statut === 'bloque' && l.conflits.length > 1"><div class="message-etat" x-text="l.conflits.slice(1).join(' ')"></div></template>
+                                  <template x-if="l.groupement">
+                                    <label class="case-petite"><input type="checkbox" :checked="l.grouper" @change="grouper(l, $event.target.checked)"> <span x-text="'Cours groupé avec ' + l.groupement.classes + ' (même horaire, mêmes formateurs ; module ' + l.groupement.module + ')'"></span></label>
+                                  </template>
+                                </td>
+                              </tr>
+                            </template>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </template>
+                  <p class="petit-gris" style="margin: 0">Les lignes bloquées ne sont pas importées tant qu’il manque un module ou un formateur, ou qu’un conflit reste. Choisissez dans la ligne pour la débloquer. Les codes faux du fichier ne sont jamais corrigés sans vous : la proposition est marquée « À vérifier ».</p>
+                  <div class="pied-actions">
+                    <button type="button" class="btn btn-primaire" :disabled="envoi || analyseEnCours || !lignesPretes" @click="importer()" x-text="envoi ? 'Import…' : 'Importer ' + F.pluriel(lignesPretes, 'créneau', 'créneaux') + (comptesACreer.length ? ' et créer ' + F.pluriel(comptesACreer.length, 'compte') : '')"></button>
+                  </div>
+                </div>
+              </template>
+            </section>
+          </div>
         </div>
       </template>
 
