@@ -3,7 +3,7 @@
  * Les appels à l'API (script.google.com) ne passent jamais par le cache.
  * Changer VERSION à chaque mise en ligne pour que les téléphones récupèrent la nouvelle interface.
  */
-var VERSION = 'cdfp-v0.7.2';
+var VERSION = 'cdfp-v0.7.3';
 var FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/config.js', 'js/offline.js', 'js/api.js', 'js/calcul.js', 'js/calcul-tests.js', 'js/app.js', 'js/appel.js', 'tests.html',

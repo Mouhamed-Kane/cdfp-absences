@@ -110,7 +110,7 @@
 
         // ---- grille ----
         get bornes() {
-          var debut = 8 * 60, fin = 18 * 60;
+          var debut = 8 * 60, fin = 20 * 60; // les cours vont de 8 h à 20 h
           (this.semaine ? this.semaine.cours : []).forEach(function (c) { debut = Math.min(debut, minutes(c.heure_debut)); fin = Math.max(fin, minutes(c.heure_fin)); });
           return { debut: Math.floor(debut / 60) * 60, fin: Math.ceil(fin / 60) * 60 };
         },
