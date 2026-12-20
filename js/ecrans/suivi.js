@@ -155,6 +155,8 @@
       return {
         index: [], recherche: '', apprenant: null, du: '', au: '', absences: null, coches: {}, motif: 'maladie', commentaire: '', piece: null, lecturePiece: false,
         envoi: false, erreur: '', erreurListe: '', liste: null, classeFiltre: '', chargeAbsences: false,
+        // Modification d'un justificatif existant (surveillant, super-admin) : raison notée au journal
+        edition: '', raison: '', pieceActuelle: false, pieceInitiale: false, presencesInitiales: [], heuresInitiales: 0, suppression: null,
         motifs: [['maladie', 'Maladie'], ['evenement_familial', 'Événement familial'], ['convocation_officielle', 'Convocation officielle'], ['autre', 'Autre']],
         init: function () {
           var self = this, p = app().params || {};
@@ -162,6 +164,7 @@
           Api.appeler('suivi.apprenants').then(function (d) {
             self.index = d.apprenants;
             if (p.apprenant) { var a = d.apprenants.filter(function (x) { return x.id === p.apprenant; })[0]; if (a) self.choisir(a); }
+            if (p.modifier) self.ouvrirEdition(p.modifier);
           }).catch(function (e) { self.erreur = e.message; });
           this.chargerListe();
         },
@@ -178,14 +181,49 @@
           if (!this.apprenant || !this.du || !this.au) return;
           if (this.au < this.du) { this.erreur = 'La date « Au » doit être après la date « Du ».'; this.absences = null; return; }
           this.erreur = ''; this.chargeAbsences = true;
-          Api.appeler('justificatifs.absences', { apprenant_id: this.apprenant.id, du: this.du, au: this.au }).then(function (d) {
+          var edition = this.edition, avant = this.coches, premier = edition && !this._absencesEdition;
+          Api.appeler('justificatifs.absences', { apprenant_id: this.apprenant.id, du: this.du, au: this.au, justificatif_id: edition }).then(function (d) {
             self.absences = d.absences;
             var c = {};
-            d.absences.forEach(function (a) { if (!a.justifiee) c[a.presence_id] = true; });
+            d.absences.forEach(function (a) {
+              if (!edition) { if (!a.justifiee) c[a.presence_id] = true; }
+              else if (premier ? a.de_ce_justificatif : avant[a.presence_id]) c[a.presence_id] = true;
+            });
+            if (edition) self._absencesEdition = true;
             self.coches = c;
           }).catch(function (e) { self.erreur = e.message; self.absences = null; }).then(function () { self.chargeAbsences = false; });
         },
         libelle: function (a) { return seance(a) + ' · ' + a.module; },
+        /** Déjà justifiée par un autre justificatif : non cochable. */
+        bloquee: function (a) { return a.justifiee && !a.de_ce_justificatif; },
+        nomComplet: nomComplet,
+        get retirees() { var c = this.coches; return this.presencesInitiales.filter(function (id) { return !c[id]; }).length; },
+        ouvrirEdition: function (id) {
+          var self = this;
+          this.erreur = '';
+          Api.appeler('justificatifs.detail', { id: id }).then(function (d) {
+            var j = d.justificatif, a = self.index.filter(function (x) { return x.id === j.apprenant_id; })[0] || (j.apprenant ? { id: j.apprenant.id, prenom: j.apprenant.prenom, nom: j.apprenant.nom, classe: j.apprenant.classe || '' } : null);
+            if (!a) throw new Error('Apprenant introuvable.');
+            self.edition = j.id; self._absencesEdition = false;
+            self.apprenant = a; self.recherche = nomComplet(a) + (a.classe ? ' · ' + a.classe : '');
+            self.du = j.du; self.au = j.au; self.motif = j.motif; self.commentaire = j.commentaire || '';
+            self.piece = null; self.pieceActuelle = j.piece; self.pieceInitiale = j.piece; self.raison = '';
+            self.presencesInitiales = j.presences; self.heuresInitiales = j.heures; self.coches = {};
+            self.chargerAbsences();
+            window.scrollTo(0, 0);
+          }).catch(function (e) { self.erreur = e.message; });
+        },
+        ouvrirSuppression: function () {
+          this.suppression = { absences: this.presencesInitiales.length, heures: this.heuresInitiales, piece: this.pieceInitiale, raison: '', erreur: '', envoi: false };
+        },
+        supprimer: function () {
+          var self = this, s = this.suppression;
+          s.envoi = true; s.erreur = '';
+          Api.appeler('justificatifs.supprimer', { id: this.edition, raison: s.raison }).then(function (r) {
+            app().notifier('Justificatif supprimé : ' + F.heures(r.heures) + ' redevien' + (r.absences > 1 ? 'nent' : 't') + ' non justifiée' + (r.absences > 1 ? 's' : '') + '.');
+            self.annuler(); self.chargerListe();
+          }).catch(function (e) { s.erreur = e.message; s.envoi = false; });
+        },
         statut: function (a) { return a.statut === 'absent' ? '' : (a.statut === 'retard' ? 'retard ' : 'départ ') + (Math.round(a.minutes_manquees / 6) / 10).toString().replace('.', ',') + ' h'; },
         get heuresCochees() { var c = this.coches; return (this.absences || []).reduce(function (s, a) { return s + (c[a.presence_id] ? a.heures : 0); }, 0); },
         get nbCochees() { var c = this.coches; return (this.absences || []).filter(function (a) { return c[a.presence_id]; }).length; },
@@ -200,13 +238,26 @@
           }).catch(function (e) { self.erreur = e.message; }).then(function () { self.lecturePiece = false; });
         },
         taille: taille,
-        annuler: function () { this.changerApprenant(); this.piece = null; this.commentaire = ''; this.motif = 'maladie'; this.erreur = ''; },
+        annuler: function () {
+          var etaitEdition = !!this.edition;
+          this.changerApprenant(); this.piece = null; this.commentaire = ''; this.motif = 'maladie'; this.erreur = '';
+          this.edition = ''; this.raison = ''; this.pieceActuelle = false; this.pieceInitiale = false; this.presencesInitiales = []; this.heuresInitiales = 0; this.suppression = null;
+          if (etaitEdition) { this.du = aujourdhuiIso(); this.au = this.du; if (/modifier=/.test(location.hash)) history.replaceState(null, '', '#/justificatifs'); }
+        },
         enregistrer: function () {
           var self = this, c = this.coches;
           var ids = (this.absences || []).filter(function (a) { return c[a.presence_id]; }).map(function (a) { return a.presence_id; });
           this.envoi = true; this.erreur = '';
           var d = { apprenant_id: this.apprenant.id, du: this.du, au: this.au, motif: this.motif, commentaire: this.commentaire, presences: ids };
           if (this.piece) d.fichier = { nom: this.piece.nom, type: this.piece.type, contenu: this.piece.contenu };
+          if (this.edition) {
+            d.id = this.edition; d.raison = this.raison; d.retirer_piece = this.pieceInitiale && !this.pieceActuelle && !this.piece;
+            Api.appeler('justificatifs.modifier', d, { delai: 120000 }).then(function () {
+              app().notifier('Justificatif modifié. La raison est notée au journal.');
+              self.annuler(); self.chargerListe();
+            }).catch(function (e) { self.erreur = e.message; }).then(function () { self.envoi = false; });
+            return;
+          }
           Api.appeler('justificatifs.enregistrer', d, { delai: 120000 }).then(function (r) {
             app().notifier('Justificatif enregistré : ' + F.heures(r.justificatif.heures) + ' marquée' + (r.justificatif.heures > 1 ? 's' : '') + ' justifiée' + (r.justificatif.heures > 1 ? 's' : '') + ' pour ' + nomComplet(self.apprenant) + '.');
             self.annuler(); self.chargerListe();

@@ -297,12 +297,13 @@
         <div x-data="ecranJustificatifs" style="display: flex; flex-direction: column; gap: 24px">
           <div class="entete-page"><div class="titres"><h1>Justificatifs</h1><p>Les heures justifiées restent dans le total, mais sont affichées à part.</p></div></div>
           <div class="deux-colonnes">
-            <form class="carte carte-pad" style="flex: 1 1 420px; min-width: 0" aria-label="Nouveau justificatif" @submit.prevent="enregistrer()">
-              <h2>Nouveau justificatif</h2>
+            <form class="carte carte-pad" style="flex: 1 1 420px; min-width: 0" :aria-label="edition ? 'Modifier le justificatif' : 'Nouveau justificatif'" @submit.prevent="enregistrer()">
+              <h2 x-text="edition ? 'Modifier le justificatif' : 'Nouveau justificatif'"></h2>
+              <template x-if="edition"><div class="alerte alerte-info" role="status">Les changements et leur raison sont notés au journal.</div></template>
               <div class="champ recherche-flottante">
                 <label for="j-apprenant">Apprenant</label>
                 <input id="j-apprenant" type="search" class="champ-recherche large" placeholder="Nom, prénom ou matricule" x-model="recherche" :readonly="!!apprenant" autocomplete="off">
-                <template x-if="apprenant"><button type="button" class="lien" style="align-self: flex-start; font-size: 13px" @click="changerApprenant()">Choisir un autre apprenant</button></template>
+                <template x-if="apprenant && !edition"><button type="button" class="lien" style="align-self: flex-start; font-size: 13px" @click="changerApprenant()">Choisir un autre apprenant</button></template>
                 <template x-if="resultats.length">
                   <div class="resultats-recherche" role="listbox">
                     <template x-for="a in resultats" :key="a.id"><button type="button" role="option" @click="choisir(a)"><span class="t" x-text="a.prenom + ' ' + a.nom"></span><span class="s" x-text="a.classe"></span></button></template>
@@ -319,18 +320,26 @@
                 <template x-if="apprenant && chargeAbsences"><p class="petit-gris" style="margin: 0">Recherche des absences…</p></template>
                 <template x-if="apprenant && absences && !absences.length && !chargeAbsences"><p class="petit-gris" style="margin: 0">Aucune absence comptée sur cette période.</p></template>
                 <template x-for="a in (absences || [])" :key="a.presence_id">
-                  <label class="case-absence" :class="{ 'deja': a.justifiee }">
-                    <input type="checkbox" :checked="a.justifiee || coches[a.presence_id]" :disabled="a.justifiee" @change="coches[a.presence_id] = $event.target.checked">
-                    <span class="lib" x-text="libelle(a) + (statut(a) ? ' · ' + statut(a) : '') + (a.justifiee ? ' · déjà justifiée' : '')"></span>
+                  <label class="case-absence" :class="{ 'deja': bloquee(a) }">
+                    <input type="checkbox" :checked="bloquee(a) || coches[a.presence_id]" :disabled="bloquee(a)" @change="coches[a.presence_id] = $event.target.checked">
+                    <span class="lib" x-text="libelle(a) + (statut(a) ? ' · ' + statut(a) : '') + (bloquee(a) ? ' · déjà justifiée' : '')"></span>
                     <span class="h" x-text="F.heures(a.heures)"></span>
                   </label>
                 </template>
                 <template x-if="absences && absences.length"><span class="total-coche" x-text="nbCochees ? F.heures(heuresCochees) + (heuresCochees > 1 ? ' seront marquées justifiées' : ' sera marquée justifiée') : 'Cochez les absences couvertes'"></span></template>
+                <template x-if="edition && retirees"><span class="petit-gris" x-text="F.pluriel(retirees, 'absence décochée redevient', 'absences décochées redeviennent') + ' non justifiée' + (retirees > 1 ? 's' : '') + '.'"></span></template>
               </fieldset>
               <div class="champ"><label for="j-motif">Motif</label><select id="j-motif" x-model="motif"><template x-for="m in motifs" :key="m[0]"><option :value="m[0]" x-text="m[1]" :selected="m[0] === motif"></option></template></select></div>
               <div class="champ">
                 <span class="libelle">Pièce jointe <span class="petit-gris" style="font-weight: 400">(facultatif)</span></span>
-                <template x-if="!piece">
+                <template x-if="!piece && pieceActuelle">
+                  <div class="fichier-choisi">
+                    <div style="flex: 1; min-width: 0"><div style="font-weight: 600">Pièce jointe actuelle</div><div class="petit-gris">Gardée si vous n’en choisissez pas une autre</div></div>
+                    <button type="button" class="lien" @click="voirPiece({ id: edition })">Voir</button>
+                    <button type="button" class="lien" @click="pieceActuelle = false">Retirer</button>
+                  </div>
+                </template>
+                <template x-if="!piece && !pieceActuelle">
                   <label class="depot">
                     <input type="file" accept="image/jpeg,image/png,application/pdf" capture="environment" class="cache-visuel" @change="choisirFichier($event)">
                     <span class="btn btn-secondaire btn-petit" x-text="lecturePiece ? 'Lecture…' : 'Prendre une photo ou choisir un fichier'"></span>
@@ -346,10 +355,12 @@
                 </template>
               </div>
               <div class="champ"><label for="j-com">Commentaire</label><textarea id="j-com" rows="2" placeholder="Facultatif" x-model="commentaire"></textarea></div>
+              <template x-if="edition"><div class="champ"><label for="j-raison">Raison de la modification</label><textarea id="j-raison" rows="2" maxlength="300" placeholder="Ex. : erreur de saisie, mauvaise date" x-model="raison"></textarea></div></template>
               <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
               <div class="pied-actions">
+                <template x-if="edition"><button type="button" class="btn btn-danger" style="margin-right: auto" @click="ouvrirSuppression()">Supprimer</button></template>
                 <button type="button" class="btn btn-secondaire" @click="annuler()">Annuler</button>
-                <button type="submit" class="btn btn-primaire" :disabled="envoi || !apprenant || !nbCochees" x-text="envoi ? 'Enregistrement…' : 'Enregistrer le justificatif'"></button>
+                <button type="submit" class="btn btn-primaire" :disabled="envoi || !apprenant || !nbCochees || (edition && !raison.trim())" x-text="envoi ? 'Enregistrement…' : (edition ? 'Enregistrer les modifications' : 'Enregistrer le justificatif')"></button>
               </div>
             </form>
             <section class="carte carte-pad" style="flex: 2 1 520px; min-width: 0; gap: 12px">
@@ -360,10 +371,10 @@
               </div>
               <div class="alerte alerte-erreur" role="alert" x-show="erreurListe" x-text="erreurListe"></div>
               <div style="overflow-x: auto">
-                <table class="tableau" style="min-width: 600px">
-                  <thead><tr><th>Saisi le</th><th>Apprenant</th><th>Absences couvertes</th><th>Motif</th><th>Pièce</th></tr></thead>
+                <table class="tableau" style="min-width: 680px">
+                  <thead><tr><th>Saisi le</th><th>Apprenant</th><th>Absences couvertes</th><th>Motif</th><th>Pièce</th><th class="droite"></th></tr></thead>
                   <tbody>
-                    <template x-if="liste && !liste.length"><tr><td colspan="5" class="gris">Aucun justificatif.</td></tr></template>
+                    <template x-if="liste && !liste.length"><tr><td colspan="6" class="gris">Aucun justificatif.</td></tr></template>
                     <template x-for="j in (liste || [])" :key="j.id">
                       <tr>
                         <td x-text="F.date(j.saisi_le)"></td>
@@ -371,6 +382,7 @@
                         <td x-text="couvertes(j)"></td>
                         <td x-text="j.motif + (j.commentaire ? ' · ' + j.commentaire : '')"></td>
                         <td><template x-if="j.piece"><button type="button" class="lien" @click="voirPiece(j)">Voir</button></template><template x-if="!j.piece"><span class="gris">Aucune</span></template></td>
+                        <td class="droite" style="white-space: nowrap"><button type="button" class="lien" @click="ouvrirEdition(j.id)">Modifier</button></td>
                       </tr>
                     </template>
                   </tbody>
@@ -378,6 +390,21 @@
               </div>
             </section>
           </div>
+          <template x-if="suppression">
+            <div class="voile" @keydown.escape.window="suppression = null">
+              <form class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-supp-j" @submit.prevent="supprimer()">
+                <h2 id="titre-supp-j">Supprimer ce justificatif ?</h2>
+                <p x-text="(apprenant ? nomComplet(apprenant) + ' : ' : '') + F.pluriel(suppression.absences, 'absence') + ' (' + F.heures(suppression.heures) + ') redeviendr' + (suppression.absences > 1 ? 'ont' : 'a') + ' non justifiée' + (suppression.absences > 1 ? 's' : '') + '. La suppression et sa raison sont notées au journal.'"></p>
+                <template x-if="suppression.piece"><p class="petit-gris" style="margin: 0">La pièce jointe reste dans le dossier Drive privé.</p></template>
+                <div class="champ"><label for="supp-raison">Raison de la suppression</label><textarea id="supp-raison" rows="2" maxlength="300" x-model="suppression.raison"></textarea></div>
+                <div class="alerte alerte-erreur" role="alert" x-show="suppression.erreur" x-text="suppression.erreur"></div>
+                <div class="boutons">
+                  <button type="button" class="btn btn-secondaire" @click="suppression = null">Annuler</button>
+                  <button type="submit" class="btn btn-danger" :disabled="suppression.envoi || !suppression.raison.trim()" x-text="suppression.envoi ? 'Suppression…' : 'Supprimer le justificatif'"></button>
+                </div>
+              </form>
+            </div>
+          </template>
         </div>
       </template>
 
@@ -705,7 +732,10 @@
                       <div class="ligne-liste">
                         <span class="t" x-text="j.motif + (j.commentaire ? ' · ' + j.commentaire : '')"></span>
                         <span class="s" x-text="F.jourCourt(j.du) + (j.au && j.au !== j.du ? ' → ' + F.jourCourt(j.au) : '') + ' · ' + F.heures(j.heures) + (j.saisi_par ? ' · saisi par ' + j.saisi_par : '')"></span>
-                        <template x-if="j.fichier && f.droits.justifier"><button type="button" class="lien" style="align-self: flex-start; font-size: 13px" @click="voirPiece(j)">Voir la pièce jointe</button></template>
+                        <div style="display: flex; gap: 16px">
+                          <template x-if="j.fichier && f.droits.justifier"><button type="button" class="lien" style="align-self: flex-start; font-size: 13px" @click="voirPiece(j)">Voir la pièce jointe</button></template>
+                          <template x-if="f.droits.justifier"><a :href="'#/justificatifs?modifier=' + j.id" style="font-size: 13px; font-weight: 600">Modifier ou supprimer</a></template>
+                        </div>
                       </div>
                     </template>
                   </section>
