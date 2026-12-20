@@ -266,13 +266,14 @@ button.ligne-classe:hover { background: var(--bleu-pale); }
 
 /* Messages éphémères */
 /* Dernières données connues affichées pendant la mise à jour */
-.maj-en-cours { position: fixed; z-index: 61; top: 12px; right: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: var(--texte); color: #FFFFFF; box-shadow: 0 4px 12px rgba(14, 26, 51, .18); }
+.maj-en-cours { position: fixed; z-index: 61; bottom: 20px; right: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: var(--texte); color: #FFFFFF; box-shadow: 0 4px 12px rgba(14, 26, 51, .18); }
 .maj-point { width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; animation: maj-pulse 1s ease-in-out infinite; }
 @keyframes maj-pulse { 50% { opacity: .3; } }
 .toasts { position: fixed; z-index: 60; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100vw - 32px)); }
 .toast { padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: 0 8px 24px rgba(14, 26, 51, .18); background: var(--texte); color: #FFFFFF; }
 .toast-erreur { background: var(--danger); }
 .avec-barre-bas .toasts { bottom: 88px; }
+.avec-barre-bas .maj-en-cours { bottom: 88px; }
 
 /* Bandeau hors ligne */
 .bandeau-hors-ligne { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; background: var(--retard-fond); color: var(--retard-texte); font-size: 13px; font-weight: 600; }
