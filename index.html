@@ -1541,7 +1541,7 @@
               <p class="pied-tableau" x-show="reste > 0"><span x-text="texteReste"></span> · <a href="#tout" @click.prevent="toutAfficher = true">Afficher tout</a></p>
             </section>
 
-            <!-- Nouveau compte (super-admin seulement) -->
+            <!-- Nouveau compte (super-admin ; chef de travaux sans le rôle super-admin) -->
             <form id="panneau-compte" class="carte carte-pad col-etroite" style="gap: 14px" aria-label="Nouveau compte" x-show="panneau === 'nouveau' && peutCreer" @submit.prevent="creer()" novalidate>
               <h2>Nouveau compte</h2>
               <div class="grille-2">
@@ -1550,7 +1550,7 @@
               </div>
               <div class="champ"><label for="c-id">Téléphone ou e-mail</label><input id="c-id" type="text" placeholder="Sert d’identifiant" x-model="form.identifiant" autocomplete="off" autocapitalize="off"></div>
               <div class="champ"><label for="c-role">Rôle</label>
-                <select id="c-role" x-model="form.role"><option value="formateur">Formateur</option><option value="surveillant">Surveillant</option><option value="chef_travaux">Chef de travaux</option><option value="super_admin">Super-admin</option></select>
+                <select id="c-role" x-model="form.role"><template x-for="r in rolesCreables" :key="r"><option :value="r" x-text="F.role(r)" :selected="r === form.role"></option></template></select>
               </div>
               <div class="champ" x-show="form.role === 'formateur'">
                 <span class="libelle" id="c-modules-l">Modules enseignés</span>

@@ -1,6 +1,7 @@
 /*
  * Comptes et rôles (maquette Comptes.dc.html).
- * Super-admin : tout. Chef de travaux : voit, modifie, régénère, supprime, sauf les super-admins ; pas de création.
+ * Super-admin : tout. Chef de travaux : voit, crée (formateur, surveillant, chef de travaux), modifie, régénère, supprime,
+ * sauf les super-admins ; il ne change pas les rôles.
  * Les droits affichés viennent de l'API (peut_modifier, peut_supprimer…), qui les vérifie aussi.
  */
 document.addEventListener('alpine:init', function () {
@@ -12,7 +13,7 @@ document.addEventListener('alpine:init', function () {
 
   Alpine.data('ecranComptes', function () {
     return {
-      charge: false, erreurChargement: '', comptes: [], peutCreer: false, peutSupprimerEnMasse: false,
+      charge: false, erreurChargement: '', comptes: [], peutCreer: false, rolesCreables: [], peutSupprimerEnMasse: false,
       filtre: 'tous', toutAfficher: false, selection: [],
       panneau: 'nouveau', form: formulaireVide(), erreur: '', envoi: false, modulesOuvert: false, filiereChoix: '',
       dialogue: null, // { type: 'mdp' | 'supprimer' | 'masse' | 'regenerer', ... }
@@ -23,7 +24,7 @@ document.addEventListener('alpine:init', function () {
         var self = this;
         this.erreurChargement = '';
         return Api.appeler('comptes.lister').then(function (d) {
-          self.comptes = d.comptes; self.peutCreer = d.peut_creer; self.peutSupprimerEnMasse = d.peut_supprimer_en_masse;
+          self.comptes = d.comptes; self.peutCreer = d.peut_creer; self.rolesCreables = d.roles_creables || []; self.peutSupprimerEnMasse = d.peut_supprimer_en_masse;
           if (!self.peutCreer && self.panneau === 'nouveau') self.panneau = '';
           self.selection = self.selection.filter(function (id) { return self.comptes.some(function (c) { return c.id === id; }); });
           self.charge = true;
