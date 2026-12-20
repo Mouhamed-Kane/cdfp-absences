@@ -34,7 +34,8 @@ document.addEventListener('alpine:init', function () {
       get modules() { var r = Alpine.store('app').referentiels; return r ? r.modules : []; },
       nomModule: function (id) { var m = this.modules.filter(function (x) { return x.id === id; })[0]; return m ? this.libelleModule(m) : ''; },
       libelleModule: function (m) { return (m.code ? m.code + ' · ' : '') + m.nom + (m.filiere ? ' (' + m.filiere + ')' : ''); },
-      // Modules enseignés : on choisit d'abord la filière, puis ses modules (113 modules, liste trop longue sinon)
+      // Modules enseignés : on choisit une filière, puis ses modules (113 modules, liste trop longue sinon).
+      // Un formateur peut avoir des modules dans plusieurs filières : changer de filière garde les modules déjà cochés.
       get filieresModules() {
         var vues = [];
         this.modules.forEach(function (m) { var f = m.filiere || 'Sans filière'; if (vues.indexOf(f) === -1) vues.push(f); });
@@ -48,7 +49,7 @@ document.addEventListener('alpine:init', function () {
       nbChoisis: function (f) {
         var ids = this.form.modules;
         var n = this.modules.filter(function (m) { return (m.filiere || 'Sans filière') === f && ids.indexOf(m.id) !== -1; }).length;
-        return n ? ' · ' + n + ' choisi' + (n > 1 ? 's' : '') : '';
+        return n ? ' (' + n + ')' : '';
       },
       ouvrirModules: function () {
         if (!this.modulesOuvert && !this.filiereChoix) {
@@ -87,9 +88,18 @@ document.addEventListener('alpine:init', function () {
         var el = document.getElementById('panneau-compte'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       },
       fermerPanneau: function () { this.panneau = this.peutCreer ? 'nouveau' : ''; this.form = formulaireVide(); this.erreur = ''; },
+      /** Tous les modules choisis, toutes filières confondues, rangés par filière. */
+      get modulesChoisis() {
+        var ids = this.form.modules;
+        return this.modules.filter(function (m) { return ids.indexOf(m.id) !== -1; }).sort(function (a, b) {
+          return (a.filiere || '').localeCompare(b.filiere || '', 'fr') || (a.code || a.nom).localeCompare(b.code || b.nom, 'fr', { numeric: true });
+        });
+      },
       get libelleModules() {
-        var n = this.form.modules.map(this.nomModule, this).filter(Boolean);
-        return n.length ? n.join(', ') : 'Choisir un ou plusieurs modules';
+        var choisis = this.modulesChoisis;
+        if (!choisis.length) return 'Choisir un ou plusieurs modules';
+        var f = choisis.map(function (m) { return m.filiere || 'Sans filière'; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length;
+        return choisis.length + ' module' + (choisis.length > 1 ? 's' : '') + (f > 1 ? ' dans ' + f + ' filières' : '') + ' · ajouter ou retirer';
       },
       basculerModule: function (id) {
         var i = this.form.modules.indexOf(id);

@@ -664,3 +664,13 @@ a.ligne-cours:not(.inerte):hover { border-color: var(--bleu); color: var(--texte
 @media (max-width: 760px) {
   .menu-lateral .entete-menu .marque { flex: 1; min-width: 0; }
 }
+
+/* Modules enseignés sur plusieurs filières */
+.multi .onglets-filiere { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 2px 8px; border-bottom: 1px solid var(--separateur); margin-bottom: 4px; }
+.multi .onglets-filiere button { min-height: 32px; padding: 0 10px; border: 1px solid var(--bordure-champ); border-radius: 16px; background: #FFFFFF; font-size: 13px; color: var(--texte-3); cursor: pointer; }
+.multi .onglets-filiere button[aria-pressed=true] { background: var(--bleu-pale); border-color: var(--bleu); color: var(--bleu-survol); font-weight: 600; }
+.multi .liste { max-height: 320px; }
+.modules-choisis { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.modules-choisis li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: 14px; background: var(--fond); border: 1px solid var(--bordure); font-size: 13px; }
+.modules-choisis .retirer { width: 24px; height: 24px; border: none; border-radius: 12px; background: none; color: var(--texte-2); font-size: 16px; line-height: 1; cursor: pointer; }
+.modules-choisis .retirer:hover { background: var(--absent-fond); color: var(--danger); }

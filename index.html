@@ -1553,16 +1553,23 @@
                 <select id="c-role" x-model="form.role"><template x-for="r in rolesCreables" :key="r"><option :value="r" x-text="F.role(r)" :selected="r === form.role"></option></template></select>
               </div>
               <div class="champ" x-show="form.role === 'formateur'">
-                <span class="libelle" id="c-modules-l">Modules enseignés</span>
+                <span class="libelle" id="c-modules-l">Modules enseignés <span class="petit-gris" style="font-weight: 400">(une ou plusieurs filières)</span></span>
                 <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
                   <button type="button" aria-labelledby="c-modules-l" :aria-expanded="modulesOuvert" @click="ouvrirModules()" x-text="libelleModules"></button>
                   <div class="liste" x-show="modulesOuvert" x-cloak>
                     <template x-if="!modules.length"><p class="petit-gris" style="margin: 8px">Aucun module : ajoutez-les dans « Modules et salles ».</p></template>
-                    <template x-if="modules.length"><select class="filiere-multi" aria-label="Filière des modules" x-model="filiereChoix"><option value="">Choisir une filière</option><template x-for="f in filieresModules" :key="f"><option :value="f" x-text="f + nbChoisis(f)" :selected="f === filiereChoix"></option></template></select></template>
-                    <template x-if="modules.length && !filiereChoix"><p class="petit-gris" style="margin: 8px">Choisissez d’abord la filière.</p></template>
+                    <div class="onglets-filiere" role="group" aria-label="Filière des modules" x-show="modules.length">
+                      <template x-for="f in filieresModules" :key="f"><button type="button" :aria-pressed="f === filiereChoix ? 'true' : 'false'" @click="filiereChoix = f" x-text="f + nbChoisis(f)"></button></template>
+                    </div>
+                    <template x-if="modules.length && !filiereChoix"><p class="petit-gris" style="margin: 8px">Choisissez une filière, puis cochez ses modules. Vous pouvez ensuite passer à une autre filière : les modules déjà cochés restent choisis.</p></template>
                     <template x-for="m in modulesFiliere" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="(m.code ? m.code + ' · ' : '') + m.nom"></span></label></template>
                   </div>
                 </div>
+                <template x-if="modulesChoisis.length">
+                  <ul class="modules-choisis" aria-label="Modules choisis">
+                    <template x-for="m in modulesChoisis" :key="m.id"><li><span x-text="libelleModule(m)"></span><button type="button" class="retirer" :aria-label="'Retirer ' + m.nom" title="Retirer" @click="basculerModule(m.id)">×</button></li></template>
+                  </ul>
+                </template>
               </div>
               <label class="case"><input type="checkbox" x-model="form.provisoire">Mot de passe provisoire, à changer à la première connexion</label>
               <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
@@ -1586,16 +1593,23 @@
                 <span class="aide" x-show="form.role !== form.roleInitial">Le nouveau rôle s’applique dès sa prochaine action dans l’appli.</span>
               </div>
               <div class="champ" x-show="form.role === 'formateur'">
-                <span class="libelle" id="m-modules-l">Modules enseignés</span>
+                <span class="libelle" id="m-modules-l">Modules enseignés <span class="petit-gris" style="font-weight: 400">(une ou plusieurs filières)</span></span>
                 <div class="multi" @click.outside="modulesOuvert = false" @keydown.escape="modulesOuvert = false">
                   <button type="button" aria-labelledby="m-modules-l" :aria-expanded="modulesOuvert" @click="ouvrirModules()" x-text="libelleModules"></button>
                   <div class="liste" x-show="modulesOuvert" x-cloak>
                     <template x-if="!modules.length"><p class="petit-gris" style="margin: 8px">Aucun module : ajoutez-les dans « Modules et salles ».</p></template>
-                    <template x-if="modules.length"><select class="filiere-multi" aria-label="Filière des modules" x-model="filiereChoix"><option value="">Choisir une filière</option><template x-for="f in filieresModules" :key="f"><option :value="f" x-text="f + nbChoisis(f)" :selected="f === filiereChoix"></option></template></select></template>
-                    <template x-if="modules.length && !filiereChoix"><p class="petit-gris" style="margin: 8px">Choisissez d’abord la filière.</p></template>
+                    <div class="onglets-filiere" role="group" aria-label="Filière des modules" x-show="modules.length">
+                      <template x-for="f in filieresModules" :key="f"><button type="button" :aria-pressed="f === filiereChoix ? 'true' : 'false'" @click="filiereChoix = f" x-text="f + nbChoisis(f)"></button></template>
+                    </div>
+                    <template x-if="modules.length && !filiereChoix"><p class="petit-gris" style="margin: 8px">Choisissez une filière, puis cochez ses modules. Vous pouvez ensuite passer à une autre filière : les modules déjà cochés restent choisis.</p></template>
                     <template x-for="m in modulesFiliere" :key="m.id"><label><input type="checkbox" :checked="form.modules.indexOf(m.id) !== -1" @change="basculerModule(m.id)"><span x-text="(m.code ? m.code + ' · ' : '') + m.nom"></span></label></template>
                   </div>
                 </div>
+                <template x-if="modulesChoisis.length">
+                  <ul class="modules-choisis" aria-label="Modules choisis">
+                    <template x-for="m in modulesChoisis" :key="m.id"><li><span x-text="libelleModule(m)"></span><button type="button" class="retirer" :aria-label="'Retirer ' + m.nom" title="Retirer" @click="basculerModule(m.id)">×</button></li></template>
+                  </ul>
+                </template>
               </div>
               <div class="alerte alerte-erreur" role="alert" x-show="erreur" x-text="erreur"></div>
               <div class="actions">
