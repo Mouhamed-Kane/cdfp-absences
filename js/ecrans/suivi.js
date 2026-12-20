@@ -364,6 +364,36 @@
     });
 
     // =====================================================================
+    // Notifications (la cloche)
+    // =====================================================================
+    Alpine.data('ecranNotifications', function () {
+      var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+      return {
+        chargement: false,
+        init: function () { this.actualiser(); },
+        actualiser: function () {
+          var self = this;
+          this.chargement = true;
+          return Alpine.store('app').chargerNotifications().then(function () { self.chargement = false; });
+        },
+        /** « à l’instant », « il y a 25 min », « aujourd’hui à 08h15 », « hier à 16h40 », « 12 janv. » */
+        quand: function (iso) {
+          if (!iso) return '';
+          var maintenant = new Date(), t = Date.parse(String(iso).substr(0, 19) + 'Z');
+          var local = Date.UTC(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate(), maintenant.getHours(), maintenant.getMinutes());
+          var min = Math.round((local - t) / 60000);
+          var h = iso.substr(11, 2) + 'h' + iso.substr(14, 2);
+          var jour = iso.substr(0, 10), aujourdhui = new Date(local).toISOString().substr(0, 10), hier = new Date(local - 86400000).toISOString().substr(0, 10);
+          if (min >= 0 && min < 2) return 'à l’instant';
+          if (min >= 0 && min < 60) return 'il y a ' + min + ' min';
+          if (jour === aujourdhui) return 'aujourd’hui à ' + h;
+          if (jour === hier) return 'hier à ' + h;
+          return (+iso.substr(8, 2)) + ' ' + MOIS[+iso.substr(5, 2) - 1];
+        }
+      };
+    });
+
+    // =====================================================================
     // Journal des modifications (lecture seule)
     // =====================================================================
     Alpine.data('ecranJournal', function () {

@@ -37,7 +37,9 @@
     'mes-cours': { roles: ['formateur', 'chef_travaux', 'super_admin'], titre: 'Mes cours' },
     'appel': { roles: ['formateur', 'chef_travaux', 'super_admin'], titre: 'Faire l’appel' },
     'mes-apprenants': { roles: ['formateur'], titre: 'Mes apprenants' },
-    'appel-web': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Appel de la séance' }
+    'appel-web': { roles: ['super_admin', 'chef_travaux', 'surveillant'], titre: 'Appel de la séance' },
+    // La cloche (après le sprint 5) : tous les rôles
+    'notifications': { roles: ['super_admin', 'chef_travaux', 'surveillant', 'formateur'], titre: 'Notifications' }
   };
 
   /** Menus latéraux, repris des maquettes (validé le 19 déc. : « Années, filières et classes » puis « Modules et salles »). */
@@ -173,11 +175,52 @@
       menuOuvert: false,
       toasts: [],
       demo: !!window.CDFP_DEMO,
+      notifications: [],      // calculées par l'API (notifications.lister)
+      notifLues: [],          // identifiants déjà lus, gardés dans ce navigateur
+      notifChargees: false,
 
       get role() { return this.utilisateur ? this.utilisateur.role : ''; },
       get menu() { return this.utilisateur ? (MENUS[this.utilisateur.role] || []) : []; },
       get definition() { return ROUTES[this.route] || null; },
       get estFormateur() { return this.role === 'formateur'; },
+      get notifNonLues() { var lues = this.notifLues; return this.notifications.filter(function (n) { return lues.indexOf(n.id) === -1; }).length; },
+
+      // ---------- La cloche ----------
+      cleNotif: function (quoi) { return 'cdfp-notif-' + quoi + ':' + (this.utilisateur ? this.utilisateur.id : ''); },
+      lireLocal: function (cle, defaut) { try { var v = localStorage.getItem(cle); return v ? JSON.parse(v) : defaut; } catch (e) { return defaut; } },
+      ecrireLocal: function (cle, v) { try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) { /* stockage plein ou interdit */ } },
+      /** Charge la liste (au démarrage, puis toutes les 5 minutes). Hors connexion : la dernière liste reçue. */
+      chargerNotifications: function () {
+        var self = this;
+        if (!this.utilisateur) return Promise.resolve();
+        this.notifLues = this.lireLocal(this.cleNotif('lues'), []);
+        if (!this.notifChargees) this.notifications = this.lireLocal(this.cleNotif('liste'), []);
+        if (!this.enLigne) return Promise.resolve();
+        return Api.appeler('notifications.lister', {}).then(function (d) {
+          self.notifications = d.notifications || [];
+          self.notifChargees = true;
+          var ids = self.notifications.map(function (n) { return n.id; });
+          self.notifLues = self.notifLues.filter(function (id) { return ids.indexOf(id) !== -1; });
+          self.ecrireLocal(self.cleNotif('liste'), self.notifications);
+          self.ecrireLocal(self.cleNotif('lues'), self.notifLues);
+        }).catch(function () { /* on garde la dernière liste */ });
+      },
+      marquerLue: function (id) {
+        if (this.notifLues.indexOf(id) === -1) { this.notifLues = this.notifLues.concat([id]); this.ecrireLocal(this.cleNotif('lues'), this.notifLues); }
+      },
+      toutMarquerLu: function () {
+        this.notifLues = this.notifications.map(function (n) { return n.id; });
+        this.ecrireLocal(this.cleNotif('lues'), this.notifLues);
+      },
+      ouvrirNotification: function (n) {
+        this.marquerLue(n.id);
+        if (n.lien && n.lien.route) this.allerA(n.lien.route, n.lien.id ? { id: n.lien.id } : {});
+      },
+      surveillerNotifications: function () {
+        var self = this;
+        if (this._minuteurNotif) return;
+        this._minuteurNotif = setInterval(function () { if (self.utilisateur) self.chargerNotifications(); }, 5 * 60 * 1000);
+      },
 
       /** Route du menu à surligner (ex. referentiels/annees -> referentiels) */
       estActif: function (cible) {
@@ -237,7 +280,8 @@
         Api.jeton = token;
         this.utilisateur = utilisateur;
         var self = this;
-        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); self.synchroniser(); });
+        this.notifications = []; this.notifChargees = false;
+        return this.memoriser().then(function () { return self.rafraichir(); }).then(function () { self.appliquerRoute(); self.synchroniser(); self.chargerNotifications(); self.surveillerNotifications(); });
       },
 
       /** Envoie les appels gardés sur le téléphone (sprint 4). */
@@ -264,6 +308,7 @@
 
       fermerSession: function () {
         this.utilisateur = null; this.parametres = null; this.referentiels = null; this.modulesEnseignes = []; Api.jeton = '';
+        this.notifications = []; this.notifLues = []; this.notifChargees = false;
         return Hors.effacer('session');
       },
 
@@ -276,7 +321,7 @@
       demarrer: function () {
         var self = this;
         window.addEventListener('hashchange', function () { self.appliquerRoute(); });
-        window.addEventListener('online', function () { self.enLigne = true; });
+        window.addEventListener('online', function () { self.enLigne = true; if (self.utilisateur) self.chargerNotifications(); });
         window.addEventListener('offline', function () { self.enLigne = false; });
         Api.surErreur = function (e) {
           if (e.code === 'SESSION' && self.utilisateur) {
@@ -293,7 +338,7 @@
           }
           self.appliquerRoute();
           self.pret = true;
-          if (s && s.token) self.synchroniser();
+          if (s && s.token) { self.synchroniser(); self.chargerNotifications(); self.surveillerNotifications(); }
           if (s && s.token && self.enLigne) {
             return self.rafraichir().then(function () { self.appliquerRoute(); }).catch(function () { /* hors ligne : on garde les données en mémoire */ });
           }

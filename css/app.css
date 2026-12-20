@@ -322,7 +322,7 @@ button.ligne-classe:hover { background: var(--bleu-pale); }
 label.reglage { min-height: 56px; cursor: pointer; }
 .reglage input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--bleu); }
 .reglage.deconnexion { font-weight: 600; color: var(--danger); }
-.barre-bas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: 72px; padding-bottom: env(safe-area-inset-bottom); background: #FFFFFF; border-top: 1px solid var(--bordure); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.barre-bas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: 72px; padding-bottom: env(safe-area-inset-bottom); background: #FFFFFF; border-top: 1px solid var(--bordure); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .barre-bas a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--texte-2); text-decoration: none; }
 .barre-bas a svg { stroke: var(--texte-2); }
 .barre-bas a[aria-current=page] { font-weight: 600; color: var(--bleu); }
@@ -637,4 +637,30 @@ a.ligne-cours:not(.inerte):hover { border-color: var(--bleu); color: var(--texte
 @media (max-width: 760px) {
   .champ-recherche { width: 100%; }
   .apercu-document iframe { height: 520px; }
+}
+
+/* ---------- La cloche (notifications) ---------- */
+.marque .cloche { margin-left: auto; position: relative; width: 40px; height: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--texte-3); text-decoration: none; }
+.marque .cloche:hover, .marque .cloche[aria-current=page] { background: var(--bleu-pale); color: var(--bleu-survol); }
+.compteur { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger, #C62828); color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #FFFFFF; }
+.barre-bas .icone-cloche { position: relative; display: inline-flex; }
+.barre-bas .icone-cloche .compteur { top: -6px; right: -10px; }
+.page-notifications { display: flex; flex-direction: column; gap: 16px; max-width: 820px; width: 100%; }
+.liste-notifications { display: flex; flex-direction: column; gap: 10px; }
+.notification { display: flex; gap: 12px; padding: 16px; background: var(--carte); border: 1px solid var(--bordure); border-left: 4px solid var(--bordure); border-radius: var(--rayon); }
+.notification.notif-urgent { border-left-color: var(--danger, #C62828); }
+.notification.notif-attention { border-left-color: #E08A00; }
+.notification.notif-info { border-left-color: var(--bleu-clair); }
+.notification .point { width: 10px; height: 10px; margin-top: 6px; border-radius: 5px; background: transparent; flex: none; }
+.notification.non-lue .point { background: var(--bleu); }
+.notification .corps { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.notification .haut { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.notification h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.notification.non-lue h2 { font-weight: 700; }
+.notification .quand { font-size: 12px; color: var(--texte-2); white-space: nowrap; }
+.notification p { margin: 0; font-size: 14px; color: var(--texte-3); }
+.notification .bas { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 2px; }
+.notification .bas .lien { font-size: 13px; }
+@media (max-width: 760px) {
+  .menu-lateral .entete-menu .marque { flex: 1; min-width: 0; }
 }

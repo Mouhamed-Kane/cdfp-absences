@@ -116,6 +116,10 @@
         <div class="marque">
           <img src="images/logo-cdfp.png" alt="Logo du CDFP de Podor">
           <div><span class="nom">CDFP de Podor</span><span class="sous">Suivi des absences</span></div>
+          <a href="#/notifications" class="cloche" :aria-current="$store.app.route === 'notifications' ? 'page' : null" @click="$store.app.menuOuvert = false"
+             :aria-label="$store.app.notifNonLues ? 'Notifications : ' + $store.app.notifNonLues + ' non lue' + ($store.app.notifNonLues > 1 ? 's' : '') : 'Notifications'" :title="'Notifications'">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="compteur" x-show="$store.app.notifNonLues" x-text="$store.app.notifNonLues > 9 ? '9+' : $store.app.notifNonLues"></span>
+          </a>
         </div>
         <button type="button" class="btn btn-secondaire btn-petit bouton-menu" @click="$store.app.menuOuvert = !$store.app.menuOuvert" :aria-expanded="$store.app.menuOuvert" aria-controls="menu-principal">Menu</button>
       </div>
@@ -2319,12 +2323,44 @@
           </form>
         </div>
       </template>
+      <!-- ===== Notifications (la cloche, sans maquette) ===== -->
+      <template x-if="$store.app.route === 'notifications'">
+        <div x-data="ecranNotifications" class="page-notifications">
+          <div class="entete-page">
+            <div class="titres"><h1>Notifications</h1><p>Ce qui demande votre attention. La liste se met à jour à l’ouverture de l’application et toutes les 5 minutes.</p></div>
+            <div class="actions">
+              <button type="button" class="btn btn-secondaire" :disabled="chargement" @click="actualiser()" x-text="chargement ? 'Mise à jour…' : 'Actualiser'"></button>
+              <button type="button" class="btn btn-secondaire" x-show="$store.app.notifNonLues" @click="$store.app.toutMarquerLu()">Tout marquer comme lu</button>
+            </div>
+          </div>
+          <div class="alerte alerte-info" role="status" x-show="!$store.app.enLigne">Hors connexion : voici la dernière liste reçue.</div>
+          <template x-if="!$store.app.notifications.length">
+            <div class="carte vide" x-text="chargement && !$store.app.notifChargees ? 'Chargement…' : 'Rien à signaler pour l’instant.'"></div>
+          </template>
+          <div class="liste-notifications" x-show="$store.app.notifications.length">
+            <template x-for="n in $store.app.notifications" :key="n.id">
+              <article class="notification" :class="['notif-' + n.gravite, $store.app.notifLues.indexOf(n.id) === -1 ? 'non-lue' : '']">
+                <span class="point" aria-hidden="true"></span>
+                <div class="corps">
+                  <div class="haut"><h2 x-text="n.titre"></h2><span class="quand" x-text="quand(n.date)"></span></div>
+                  <p x-text="n.texte"></p>
+                  <div class="bas">
+                    <template x-if="n.lien"><button type="button" class="btn btn-secondaire btn-petit" @click="$store.app.ouvrirNotification(n)" x-text="n.action || 'Voir'"></button></template>
+                    <template x-if="$store.app.notifLues.indexOf(n.id) === -1"><button type="button" class="lien" @click="$store.app.marquerLue(n.id)">Marquer comme lu</button></template>
+                  </div>
+                </div>
+              </article>
+            </template>
+          </div>
+        </div>
+      </template>
     </main>
 
     <!-- Barre du bas du formateur, sur téléphone (Profil.dc.html) -->
     <nav class="barre-bas seulement-mobile" aria-label="Navigation principale" x-show="$store.app.estFormateur && $store.app.route !== 'appel'">
       <a href="#/mes-cours" :aria-current="$store.app.route === 'mes-cours' ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>Mes cours</a>
       <a href="#/mes-apprenants" :aria-current="$store.app.route === 'mes-apprenants' ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"></path></svg>Mes apprenants</a>
+      <a href="#/notifications" class="entree-cloche" :aria-current="$store.app.route === 'notifications' ? 'page' : null"><span class="icone-cloche"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="compteur" x-show="$store.app.notifNonLues" x-text="$store.app.notifNonLues > 9 ? '9+' : $store.app.notifNonLues"></span></span>Alertes</a>
       <a href="#/profil" :aria-current="$store.app.route.indexOf('profil') === 0 ? 'page' : null"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Profil</a>
     </nav>
   </div>
